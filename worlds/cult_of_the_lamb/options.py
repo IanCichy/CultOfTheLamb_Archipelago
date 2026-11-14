@@ -411,19 +411,24 @@ class DivineInspirationShuffle(Choice):
     """Rearranges which tier each Divine Inspiration upgrade sits in.
 
     A layout change only. It moves upgrades between rows without changing what Archipelago
-    checks or grants, so it's safe with any Divine Inspiration Mode. Although useless with 
-    checks_and_techs and curated_checks since AP grants ignore the trees layout. 
+    checks or grants. It does nothing with checks_and_techs or curated_checks, since those grant
+    upgrades directly and ignore the tree's layout.
 
     default: the game's own layout.
 
-    random_except_first: tier 1 stays put and the other four are reshuffled. The safer choice,
-      since your opening is unchanged.
+    random_except_first: tier 1 stays as it is and the other four are reshuffled. The safer
+      choice, since your opening is unchanged.
 
-    true_random: every upgrade is reassigned a tier, so Crypt III can turn up in row 1 and
-      Sleeping Bags in row 5. A very different opening.
+    true_random: tier 1 is shuffled too, so your opening changes from seed to seed.
 
-    Either way the five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay in
-    their own tier, since each one has to be bought to open the next."""
+    Either way, a few things never move or always stay safe:
+    - The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay put, since
+      each one has to be bought to open the next tier.
+    - Slots that stay hidden until Tailor, sin or Disciples unlock keep their own upgrades, so
+      nothing you need can get hidden there.
+    - Sleeping Bags, Body Pit, Farm Plot, the Farmer Station, Lumberyard and Stone Mine always
+      land in tier 1 or 2.
+    - Upgrade families stay in order: a II or III never sits in an earlier tier than its I."""
     display_name = "Divine Inspiration Shuffle"
     option_default = 0
     option_random_except_first = 1

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Divine Inspiration Shuffle could hide an upgrade (Farm Plot, for example) in a slot that only
+  appears once Tailor, sin or Disciples unlock. Those slots now keep their own upgrades.
+
+### Changed
+
+- Divine Inspiration Shuffle now always places Sleeping Bags, Body Pit, Farm Plot, the Farmer
+  Station, Lumberyard and Stone Mine in tier 1 or 2, and keeps upgrade families in order (Crypt
+  II never before Crypt I).
+- A shuffled tree is laid out differently after updating, even on a seed already in progress.
+  Nothing you've bought is lost.
+
 ## 0.9.7
 
 ### Fixed

@@ -27,7 +27,8 @@ namespace Archipelago.CultOfTheLamb.Patches;
 /// The central nodes stay put. Each tier has one that must be bought to open the next, so moving
 /// it would lock that tier. It also keeps Temple I to IV in order.
 ///
-/// Nothing else limits the order. The only prerequisites in this tree point at systems outside it.
+/// The slots gated on a system outside the tree stay put too. The gate is on the node, not the
+/// upgrade, so anything moved into one stays hidden until that system unlocks. See GatedSlots.
 /// </remarks>
 internal static class DivineInspirationShuffle
 {
@@ -35,13 +36,72 @@ internal static class DivineInspirationShuffle
     internal const int ModeRandomExceptFirst = 1;
     internal const int ModeTrueRandom = 2;
 
+    // Slots whose node hides itself until a system outside the tree unlocks (the node's
+    // requiresUpgrade, read from the F4 node dump). An upgrade shuffled into one was invisible,
+    // which is how a player lost Farm Plot to the Tailor slot.
+    private static readonly HashSet<UpgradeSystem.Type> GatedSlots = new()
+    {
+        UpgradeSystem.Type.Building_Tailor,                     // TailorSystem
+        UpgradeSystem.Type.Building_Shrine_Disciple_Boost,      // DiscipleSystem
+        UpgradeSystem.Type.Building_Shrine_Disciple_Collection, // DiscipleSystem
+        UpgradeSystem.Type.Building_Pub,                        // PleasureSystem
+        UpgradeSystem.Type.Building_Pub_2,                      // PleasureSystem
+        UpgradeSystem.Type.Building_MatingTent,                 // PleasureSystem
+        UpgradeSystem.Type.Building_Hatchery_2,                 // PleasureSystem
+        UpgradeSystem.Type.Building_Drum,                       // PleasureSystem
+        UpgradeSystem.Type.Building_UpgradedIndoctrination,     // PleasureSystem
+        UpgradeSystem.Type.Building_Daycare,                    // PleasureSystem
+        UpgradeSystem.Type.Building_LeaderTent,                 // System_PlayerTent, off in Survival
+    };
+
+    // What a cult needs to run: beds, the Body Pit, farm plots, the farmer station, and passive wood
+    // and stone. The shuffle keeps these in tier 1 or 2, so all of them are buyable within the first
+    // four unlocks. Temple and Refinery are listed too, but as central nodes they never move anyway.
+    // The Cooking Fire needs no tech at all.
+    private static readonly HashSet<UpgradeSystem.Type> Essentials = new()
+    {
+        UpgradeSystem.Type.Building_Temple,
+        UpgradeSystem.Type.Building_Beds,
+        UpgradeSystem.Type.Building_BodyPit,
+        UpgradeSystem.Type.Building_Farms,
+        UpgradeSystem.Type.Building_FollowerFarming,
+        UpgradeSystem.Type.Economy_Lumberyard,
+        UpgradeSystem.Type.Economy_Mine,
+        UpgradeSystem.Type.Economy_Refinery,
+    };
+
+    // Essentials may land anywhere in tiers 1 and 2
+    private const int EssentialTiers = 2;
+
+    // Families that must stay in order: a later member never sits in an earlier tier. Pinned
+    // members don't move, so Drinkhouse and Hatchery (sin slots, already in order) are no-ops.
+    private static readonly UpgradeSystem.Type[][] Chains =
+    {
+        new[] { UpgradeSystem.Type.Building_Crypt_1, UpgradeSystem.Type.Building_Crypt_2, UpgradeSystem.Type.Building_Crypt_3 },
+        new[] { UpgradeSystem.Type.Building_Morgue_1, UpgradeSystem.Type.Building_Morgue_2 },
+        new[] { UpgradeSystem.Type.Building_Outhouse, UpgradeSystem.Type.Building_Outhouse2 },
+        new[] { UpgradeSystem.Type.Building_JanitorStation, UpgradeSystem.Type.Building_JanitorStation_2 },
+        new[] { UpgradeSystem.Type.Building_DemonSummoner, UpgradeSystem.Type.Building_DemonSummoner_2, UpgradeSystem.Type.Building_DemonSummoner_3 },
+        new[] { UpgradeSystem.Type.Building_HealingBay, UpgradeSystem.Type.Building_HealingBay2 },
+        new[] { UpgradeSystem.Type.Building_FollowerFarming, UpgradeSystem.Type.Building_FarmStationII },
+        new[] { UpgradeSystem.Type.Building_AdvancedFarming, UpgradeSystem.Type.Building_Scarecrow2 },
+        new[] { UpgradeSystem.Type.Building_HarvestTotem, UpgradeSystem.Type.Building_HarvestTotem2 },
+        new[] { UpgradeSystem.Type.Economy_Lumberyard, UpgradeSystem.Type.Economy_LumberyardII },
+        new[] { UpgradeSystem.Type.Economy_Mine, UpgradeSystem.Type.Economy_MineII },
+        new[] { UpgradeSystem.Type.Building_Missionary, UpgradeSystem.Type.Building_MissionaryII, UpgradeSystem.Type.Building_MissionaryIII },
+        new[] { UpgradeSystem.Type.Shrine_PassiveShrines, UpgradeSystem.Type.Shrine_PassiveShrinesII, UpgradeSystem.Type.Shrine_PassiveShrinesIII },
+        new[] { UpgradeSystem.Type.Building_Pub, UpgradeSystem.Type.Building_Pub_2 },
+        new[] { UpgradeSystem.Type.Building_MatingTent, UpgradeSystem.Type.Building_Hatchery_2 },
+        new[] { UpgradeSystem.Type.Shrine_Flame, UpgradeSystem.Type.Shrine_FlameII, UpgradeSystem.Type.Shrine_FlameIII },
+        new[] { UpgradeSystem.Type.Building_Beds, UpgradeSystem.Type.Building_BetterBeds, UpgradeSystem.Type.Building_Beds3 },
+    };
+
     // Original upgrade -> the one that takes its place. Null when not shuffling
     private static Dictionary<UpgradeSystem.Type, UpgradeSystem.Type> mapping;
 
     // Each node's upgrade as the prefab authored it. Rewrites always go from here rather than
     // from the node's current value, so re-opening the menu can't permute twice
-    private static readonly Dictionary<UpgradeTreeNode, UpgradeSystem.Type> originalNodeUpgrades =
-        new();
+    private static readonly Dictionary<UpgradeTreeNode, UpgradeSystem.Type> originalNodeUpgrades = new();
 
     // Tier membership as authored, for putting it back on disconnect
     private static List<List<UpgradeSystem.Type>> originalTiers;
@@ -65,44 +125,50 @@ internal static class DivineInspirationShuffle
         var tiers = tree.TierConfigurations;
         CaptureOriginalTiers(tiers);
 
-        // Pinned means every tier's central node, and all of tier 1 in random_except_first.
+        // Pinned means every tier's central node, every gated slot, and all of tier 1 in
+        // random_except_first.
         var pinned = new HashSet<UpgradeSystem.Type>(tiers.Select(t => t.CentralNode));
+        pinned.UnionWith(GatedSlots);
         if (shuffleMode == ModeRandomExceptFirst && originalTiers.Count > 0)
         {
             pinned.UnionWith(originalTiers[0]);
         }
 
-        // Everything movable, in a stable order so the same seed always gives the same tree.
-        var movable = originalTiers
-            .SelectMany(t => t)
-            .Where(u => !pinned.Contains(u))
-            .ToList();
-
-        Shuffle(movable, new Random(seed));
+        List<List<UpgradeSystem.Type>> rebuilt;
+        try
+        {
+            rebuilt = TreeShuffle.Build(originalTiers, pinned, Essentials, Chains, EssentialTiers, seed);
+        }
+        catch (Exception e)
+        {
+            // Only possible if a game update shrinks tiers 1 and 2. The authored tree is playable,
+            // a half-built one isn't.
+            Log.LogWarning($"[AP] Divine Inspiration shuffle skipped, so the tree is as the game "
+                + $"has it: {e.Message}");
+            return;
+        }
 
         mapping = new Dictionary<UpgradeSystem.Type, UpgradeSystem.Type>();
-        var next = 0;
+        var moved = 0;
 
         for (var i = 0; i < tiers.Count; i++)
         {
-            var rebuilt = new List<UpgradeSystem.Type>();
-
-            foreach (var original in originalTiers[i])
+            for (var j = 0; j < originalTiers[i].Count; j++)
             {
-                // A pinned slot keeps its own upgrade. Every other slot takes the next one off
-                // the shuffled list. Tier sizes are therefore preserved exactly.
-                var replacement = pinned.Contains(original) ? original : movable[next++];
-                rebuilt.Add(replacement);
-                mapping[original] = replacement;
+                mapping[originalTiers[i][j]] = rebuilt[i][j];
+                if (!pinned.Contains(originalTiers[i][j]))
+                {
+                    moved++;
+                }
             }
 
             // The getter hands back the live list, so this edits the asset in place.
             tiers[i].AllUpgradesInTier.Clear();
-            tiers[i].AllUpgradesInTier.AddRange(rebuilt);
+            tiers[i].AllUpgradesInTier.AddRange(rebuilt[i]);
         }
 
-        Log.LogInfo($"[AP] Divine Inspiration tree shuffled ({movable.Count} upgrades moved, "
-            + $"{pinned.Count} pinned, seed {seed}).");
+        Log.LogInfo($"[AP] Divine Inspiration tree shuffled ({moved} upgrades moved, "
+            + $"{pinned.Count} pinned, essentials kept in tiers 1-{EssentialTiers}, seed {seed}).");
     }
 
     // Puts the authored layout back. ScriptableObject edits last for the whole process, so
@@ -145,16 +211,6 @@ internal static class DivineInspirationShuffle
         originalTiers ??= tiers
             .Select(t => new List<UpgradeSystem.Type>(t.AllUpgradesInTier))
             .ToList();
-    }
-
-    // Fisher-Yates on a seeded Random, so a reconnect rebuilds the identical tree
-    private static void Shuffle(IList<UpgradeSystem.Type> values, Random random)
-    {
-        for (var i = values.Count - 1; i > 0; i--)
-        {
-            var j = random.Next(i + 1);
-            (values[i], values[j]) = (values[j], values[i]);
-        }
     }
 
     private static readonly AccessTools.FieldRef<UpgradeTreeNode, UpgradeSystem.Type> UpgradeField =
