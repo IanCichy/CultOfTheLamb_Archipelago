@@ -138,3 +138,21 @@ class TestWithoutPassthroughStillRolls(unittest.TestCase):
                   for seed in range(1, 12)}
         self.assertGreater(len(orders), 1,
                            "region order stopped varying between seeds")
+
+
+class TestPassthroughOldProgressiveSeed(unittest.TestCase):
+    """A seed from before named region items has no regionAccessItems key. UT must rebuild it as
+    progressive, or it would look for named items the server never placed."""
+
+    def test_comes_back_progressive(self):
+        options = dict(ROLLING_OPTIONS, region_access_items="progressive")
+        original = build(options, seed=4)
+        slot_data = world_of(original).fill_slot_data()
+        slot_data.pop("regionAccessItems", None)
+        slot_data.pop("regionItems", None)
+        tracker = build(ROLLING_OPTIONS, seed=666, passthrough=slot_data)
+
+        self.assertFalse(world_of(tracker).domains_are_named)
+        self.assertEqual(world_of(tracker).domain_items(), world_of(original).domain_items())
+        order = world_of(original).region_order
+        self.assertTrue(tracker.get_region(order[1], 1).can_reach(tracker.get_all_state()))

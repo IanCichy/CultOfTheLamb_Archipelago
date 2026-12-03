@@ -174,12 +174,9 @@ internal class DivineInspirationService : IService
         DropPointsWithNothingToBuy();
     }
 
-    // A point left over once every upgrade is owned can never be spent, and while one is held
-    // the Shrine pays out gold, so the remaining fill checks would be stuck behind it.
-    //
-    // Only when the trees are completely owned. HasUnlockAvailable also says no while Woolhaven
-    // tiers are still snowed in, and those points are needed later. The Woolhaven tree counts
-    // once it is open, the same condition the game uses (GameManager.cs:1787).
+    // A held point with nothing to buy makes the Shrine pay gold instead of Devotion, which stops
+    // the meter and every Divine Inspiration check left, so the points are dropped. The trees are
+    // asked directly, since GameManager.HasUnlockAvailable is patched to keep the meter filling.
     private void DropPointsWithNothingToBuy()
     {
         if (!SaveSlot.IsLoaded
@@ -191,22 +188,23 @@ internal class DivineInspirationService : IService
         }
 
         var game = GameManager.GetInstance();
-        var woolhavenOpen = UpgradeSystem.GetUnlocked(UpgradeSystem.Type.WinterSystem);
-        if (game == null
-            || !OwnsAll(game.UpgradeTreeConfiguration)
-            || (woolhavenOpen && !OwnsAll(game.DLCUpgradeTreeConfiguration)))
+        if (game == null || SomethingToBuy(game))
         {
             return;
         }
 
         var dropped = UpgradeSystem.AbilityPoints;
         UpgradeSystem.AbilityPoints = 0;
-        Log.LogInfo($"[AP] Dropped {dropped} Divine Inspiration point(s) with nothing left to "
-            + "buy, so Devotion keeps filling the meter for the remaining checks.");
+        Log.LogInfo($"[AP] Dropped {dropped} Divine Inspiration point(s) with nothing to buy, so Devotion keeps filling the meter for the remaining checks.");
     }
 
-    private static bool OwnsAll(Lamb.UI.Assets.UpgradeTreeConfiguration tree) =>
-        tree == null || tree.AllUpgrades.All(UpgradeSystem.GetUnlocked);
+    // The game's own test (GameManager.cs:1787). It skips slots hidden behind sin, the Tailor or
+    // the Disciples, and Woolhaven tiers still snowed in.
+    internal static bool SomethingToBuy(GameManager game) =>
+        game.UpgradeTreeConfiguration.HasUnlockAvailable(false)
+        || (UpgradeSystem.GetUnlocked(UpgradeSystem.Type.WinterSystem)
+            && game.DLCUpgradeTreeConfiguration.HasUnlockAvailable(false));
+
 
     // The upgrades this seed hands over for free, in curated_checks. Without them a fresh save
     // can't unlock a bed, a farm plot or the Temple, so there is no first move
@@ -244,8 +242,8 @@ internal class DivineInspirationService : IService
                 ApNotification.Show(
                     "Archipelago: your free Divine Inspiration upgrades arrive once the "
                     + "tutorial is over.",
-                    NotificationBase.Flair.Negative,
-                    ApColors.Red);
+                    NotificationBase.Flair.Positive,
+                    ApColors.Info);
             }
 
             return;
@@ -392,18 +390,25 @@ internal class DivineInspirationService : IService
     internal static List<UpgradeSystem.Type> ParseFreeUpgrades(
         IReadOnlyDictionary<string, object> slotData)
     {
+        return ParseUpgradeList(slotData, "divineInspirationFreeUpgrades", "free starting set");
+    }
+
+    // A flat list of UpgradeSystem.Type names under one slot-data key. Shared so that anything
+    // else granting upgrades outright reads them exactly the way this block does, including
+    // skipping names this build of the game does not have.
+    internal static List<UpgradeSystem.Type> ParseUpgradeList(
+        IReadOnlyDictionary<string, object> slotData, string key, string label)
+    {
         var result = new List<UpgradeSystem.Type>();
 
-        if (!slotData.TryGetValue("divineInspirationFreeUpgrades", out var raw)
-            || raw is not JArray names)
+        if (!slotData.TryGetValue(key, out var raw) || raw is not JArray names)
         {
             return result;
         }
 
         foreach (var name in names)
         {
-            if (SlotData.TryParseEnum<UpgradeSystem.Type>(
-                    name?.ToString(), "free starting set", out var upgrade))
+            if (SlotData.TryParseEnum<UpgradeSystem.Type>(name?.ToString(), label, out var upgrade))
             {
                 result.Add(upgrade);
             }
@@ -437,7 +442,6 @@ internal class DivineInspirationService : IService
         return result;
     }
 
-    // For debugging, F9 prints for this tree
     internal string DescribeState()
     {
         var tree = DivineInspirationPatch.Tree;

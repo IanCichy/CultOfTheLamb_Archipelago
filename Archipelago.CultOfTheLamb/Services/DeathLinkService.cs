@@ -116,7 +116,7 @@ internal class DeathLinkService : IService
             ApNotification.Show(
                 $"Archipelago: {who} died. Permadeath saves are never killed by Death Link.",
                 NotificationBase.Flair.Negative,
-                ApColors.Red);
+                ApColors.Trap);
             return;
         }
 
@@ -204,7 +204,7 @@ internal class DeathLinkService : IService
                 ApNotification.Show(
                     $"Archipelago: {who} died, and so did you.",
                     NotificationBase.Flair.Negative,
-                    ApColors.Red);
+                    ApColors.Trap);
             }
         }
         catch (Exception e)

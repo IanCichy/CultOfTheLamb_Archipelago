@@ -176,7 +176,7 @@ class TestShuffleIsLogicNeutral(DITestBase):
 
 
 class TestAllUnlockedRegions(DITestBase):
-    """With no region gating there are no Progressive Bishop's Domain items, so set_depth_rules
+    """With no region gating there are no region access items, so set_depth_rules
     never runs and this block carries no rules at all. Everything must still generate."""
     options = {"divine_inspiration_mode": "checks_and_techs",
                "region_access_order": "all_unlocked"}

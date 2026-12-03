@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
@@ -6,39 +7,36 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Makes Archipelago's own popups hold twice as long and glow Archipelago green, so a check
-/// firing reads as a multiworld event rather than as something the game did.
-/// </summary>
-/// <remarks>
-/// Both changes land here rather than at the call site because
-/// NotificationCentre.PlayGenericNotification is fire-and-forget: it starts a coroutine that
-/// waits for the HUD before spawning the popup, so there is no instance to configure when we
-/// ask. Configure is the first point the object exists, and the only place the loc key and the
-/// instance are in scope together.
-/// </remarks>
+// Makes Archipelago's own popups stay up longer and glow in the mod's colours, so a check reads
+// as a multiworld event rather than something the game did. Done in Configure because
+// PlayGenericNotification only starts a coroutine: Configure is the first point the popup exists
+// with its loc key in scope.
 [HarmonyPatch]
 internal static class NotificationStylePatch
 {
-    /// <summary>
-    /// Vanilla NotificationGeneric._onScreenDuration is 3s, which isn't long enough to read a
-    /// check name mid-crusade. The game itself overrides this the same way for Winter flair, at
-    /// 10s, so this sits comfortably inside what the game already does to itself.
-    /// </summary>
+    // Vanilla shows a popup for 3s, too short to read a check name mid-crusade. The game itself
+    // overrides it to 10s for Winter flair.
     private const float OnScreenSeconds = 12f;
 
-    // What a message glows when it didn't ask for anything specific. The shared palette, so the
-    // glow and any inline <color> tags agree. This used to be its own #64C864, close to the AP
-    // green but not it.
-    private static readonly Color DefaultGlow = ApColors.Green;
+    // What a message glows when it didn't ask for anything specific: the info colour, since
+    // every other colour means a send or an item type.
+    private static readonly Color DefaultGlow = ApColors.Info;
 
-    /// <summary>
-    /// Notifications are pooled (NotificationBase.Hide ends in ObjectPool.Recycle), so the
-    /// instance we tint gets reused for the game's own popups later. Without the original
-    /// colour to put back, a vanilla "building complete" would inherit our green from whichever
-    /// Archipelago message used that instance last.
-    /// </summary>
+    // Popups are pooled, so one we tint is reused for the game's own messages later. Keeping the
+    // original colour lets it go back as we found it.
     private static readonly Dictionary<Graphic, Color> originalColours = new();
+
+    // What graphic.color can't do. The flair is an Image on the COTL/FX_ParticleMaster_A_UI
+    // material, Image.color multiplies, and that shader's own _Color is a teal with almost no red,
+    // so every warm colour came out as nothing. The glow is written into the shader instead.
+    private static readonly int ShaderColour = Shader.PropertyToID("_Color");
+
+    // Our copies of the flair material, one per colour, since two popups can be up at once. The
+    // prefab's own is shared with the game's other notifications, so it is never written to.
+    private static readonly Dictionary<int, Material> glowMaterials = new();
+
+    // Same reason as originalColours: a pooled popup goes back to the game as we found it.
+    private static readonly Dictionary<Graphic, Material> originalMaterials = new();
 
     private static readonly AccessTools.FieldRef<NotificationBase, GameObject> PositiveFlair =
         AccessTools.FieldRefAccess<NotificationBase, GameObject>("_positiveFlair");
@@ -64,20 +62,20 @@ internal static class NotificationStylePatch
             __instance.SetOverrideShowDuration(OnScreenSeconds);
         }
 
-        // The colour the message asked for, or the default AP green when it didn't. Carried on
+        // The colour the message asked for, or the default (Info pink) when it didn't. Carried on
         // a side table keyed by loc key, because Configure is handed the key and nothing else.
-        Recolour(__instance, mine ? ApNotification.GlowFor(locKey) ?? DefaultGlow : null);
+        Recolour(__instance, mine ? ApNotification.GlowFor(locKey) ?? DefaultGlow : null,
+            mine && ApNotification.IsRainbow(locKey));
     }
 
-    /// <summary>
-    /// Recolours the flair behind a Positive notification, or puts the original colours back
-    /// when <paramref name="glow"/> is null. The restore half is the point of the cache. See
-    /// <see cref="originalColours"/>.
-    /// </summary>
-    /// <param name="notification">The popup instance Configure just finished setting up.</param>
-    /// <param name="glow">The colour to tint the flair, or null to restore the original.</param>
-    private static void Recolour(NotificationBase notification, Color? glow)
+    // Recolours the flair behind a Positive popup, or restores the original when glow is null,
+    // which is what the caches are for.
+    private static void Recolour(NotificationBase notification, Color? glow, bool rainbow = false)
     {
+        // First, whichever way this goes. A pooled popup reused for the game's own message must
+        // not keep the previous one's rainbow.
+        StopRainbow(notification);
+
         GameObject flair;
         try
         {
@@ -121,9 +119,104 @@ internal static class NotificationStylePatch
             if (!originalColours.ContainsKey(graphic))
             {
                 originalColours[graphic] = graphic.color;
+                originalMaterials[graphic] = graphic.material;
             }
 
-            graphic.color = glow ?? originalColours[graphic];
+            var original = originalMaterials[graphic];
+            if (glow == null)
+            {
+                graphic.material = original;
+                graphic.color = originalColours[graphic];
+            }
+            else if (original != null && original.HasProperty(ShaderColour))
+            {
+                graphic.material = GlowMaterial(original, glow.Value);
+                graphic.color = Color.white;
+            }
+            else
+            {
+                graphic.color = glow.Value;
+            }
         }
+
+        if (rainbow && glow != null)
+        {
+            rainbows[notification] = notification.StartCoroutine(Rainbow(graphics));
+        }
+    }
+
+    // Seconds for the glow to go once round every hue
+    private const float RainbowSeconds = 3f;
+
+    // One material for every rainbow popup. The hue comes from the clock, so two on screen at
+    // once are always the same colour anyway.
+    private static Material rainbowMaterial;
+
+    // The cycle running on each popup, so a reused one can be stopped
+    private static readonly Dictionary<NotificationBase, Coroutine> rainbows = new();
+
+    private static void StopRainbow(NotificationBase notification)
+    {
+        if (rainbows.TryGetValue(notification, out var running))
+        {
+            rainbows.Remove(notification);
+            if (running != null)
+            {
+                notification.StopCoroutine(running);
+            }
+        }
+    }
+
+    // Unscaled time, since a popup can be up while the game is paused and a frozen glow would
+    // look hung. Ends on its own when the popup is hidden and disabled.
+    private static IEnumerator Rainbow(Graphic[] graphics)
+    {
+        while (true)
+        {
+            var hue = Time.unscaledTime / RainbowSeconds % 1f;
+            var colour = Color.HSVToRGB(hue, 0.7f, 0.95f);
+
+            foreach (var graphic in graphics)
+            {
+                var original = graphic != null && originalMaterials.TryGetValue(graphic, out var m)
+                    ? m
+                    : null;
+
+                if (original == null || !original.HasProperty(ShaderColour))
+                {
+                    continue;
+                }
+
+                if (rainbowMaterial == null)
+                {
+                    rainbowMaterial = new Material(original) { name = "ArchipelagoRainbow" };
+                }
+
+                graphic.material = rainbowMaterial;
+                graphic.color = Color.white;
+            }
+
+            if (rainbowMaterial != null)
+            {
+                rainbowMaterial.SetColor(ShaderColour, colour);
+            }
+
+            yield return null;
+        }
+    }
+
+    private static Material GlowMaterial(Material source, Color glow)
+    {
+        var c = (Color32)glow;
+        var key = (c.r << 24) | (c.g << 16) | (c.b << 8) | c.a;
+
+        if (!glowMaterials.TryGetValue(key, out var material) || material == null)
+        {
+            material = new Material(source) { name = $"ArchipelagoGlow {key:X8}" };
+            material.SetColor(ShaderColour, glow);
+            glowMaterials[key] = material;
+        }
+
+        return material;
     }
 }

@@ -18,7 +18,7 @@ internal static class DivineInspirationPatch
     // Without this, a point from the multiworld would pay out a check and double-count.
     private static bool granting;
 
-    private static bool loggedTutorialPoint;
+    private static bool loggedTemplePoint;
 
     internal static int CheckCount;
 
@@ -32,11 +32,10 @@ internal static class DivineInspirationPatch
 
     internal static int DevotionCap;
 
-    // The tutorial needs a Temple ritual to end and the Temple costs a point, so one must get
-    // through. Gated on the Temple, not CollectDivineInspiration, which any upgrade completes.
-    private static bool TutorialNeedsAPoint =>
-        TutorialState.InTutorial
-        && UpgradeSystem.AbilityPoints < 1
+    // The game can't be played without a Temple and it costs a point, so one gets through.
+    // Not gated on the tutorial, since Quick Start skips it and would wait on the multiworld.
+    private static bool TempleNeedsAPoint =>
+        UpgradeSystem.AbilityPoints < 1
         && !UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Building_Temple);
 
     internal static void GrantPoints(int count)
@@ -84,13 +83,12 @@ internal static class DivineInspirationPatch
                 return true;
             }
 
-            if (TutorialNeedsAPoint)
+            if (TempleNeedsAPoint)
             {
-                if (!loggedTutorialPoint)
+                if (!loggedTemplePoint)
                 {
-                    loggedTutorialPoint = true;
-                    Log.LogInfo("[AP] Letting one Divine Inspiration point through: the tutorial "
-                        + "needs an upgrade unlocked to continue. Withholding resumes after that.");
+                    loggedTemplePoint = true;
+                    Log.LogInfo("[AP] Letting one Divine Inspiration point through to buy the Temple. Withholding resumes after that.");
                 }
 
                 return true;

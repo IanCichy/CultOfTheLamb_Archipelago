@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Archipelago.MultiClient.Net;
+using Archipelago.MultiClient.Net.Enums;
 
 namespace Archipelago.CultOfTheLamb;
 
@@ -37,6 +38,7 @@ internal class ScoutCache
     internal class ScoutedCheck
     {
         internal string ItemName;
+        internal ItemFlags Flags;
         internal string PlayerName;
         internal string Game;
         internal bool ForLocalPlayer;
@@ -94,6 +96,7 @@ internal class ScoutCache
                 merged[entry.Key] = new ScoutedCheck
                 {
                     ItemName = item.ItemName,
+                    Flags = item.Flags,
                     // Alias falls back to the slot name, so this is never empty.
                     PlayerName = item.Player.Alias,
                     Game = item.ItemGame,

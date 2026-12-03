@@ -62,7 +62,6 @@ internal class BroomService : IService
         CheckSender.Send(session, ids);
     }
 
-    // For debugging, F9 prints
     internal string DescribeState() =>
         $"Broom: level {CurrentLevel()}/{locationCount}, {DataManager.Instance?.ChoreXP ?? 0f} chore XP toward the next.";
 }

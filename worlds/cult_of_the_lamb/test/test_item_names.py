@@ -25,6 +25,9 @@ ITEM_KEYED_SLOT_DATA = (
     "divineInspirationUpgrades",
     "divineInspirationBundles",
     "divineInspirationProgressive",
+    "regionItems",
+    "formItems",
+    "decorationItems",
 )
 
 
@@ -83,6 +86,10 @@ class TestSlotDataItemNames(WorldTestBase):
         "randomize_sermon_upgrades": True,
         "randomize_tarot_cards": True,
         "include_woolhaven": True,
+        "region_access_order": "randomized_safe_start",
+        "region_access_items": "named",
+        "follower_forms": "checks",
+        "decorations": "checks",
     }
 
     def test_keys_are_real_item_names(self):

@@ -363,7 +363,7 @@ internal class ShopIconService : IService
         // sits inside our own <i> pair.
         var recipient = scouted.ForLocalPlayer
             ? "~ for you ~"
-            : $"~ for {ApColors.Tint(scouted.PlayerName, ApColors.YellowHex)} "
+            : $"~ for {ApColors.Tint(scouted.PlayerName, ApColors.InfoHex)} "
                 + $"({ApColors.Sanitize(scouted.Game)}) ~";
 
         ShopSlotDisplayPatch.SetTarotDisplayText(

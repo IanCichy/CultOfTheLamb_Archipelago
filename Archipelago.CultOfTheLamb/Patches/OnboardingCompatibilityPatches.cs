@@ -1,10 +1,12 @@
 using HarmonyLib;
+using Lamb.UI;
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// Gets a save out of the ways the opening can stall and never recover. The tutorial assumes one fixed order which AP breaks
+// Gets a save out of the ways the opening can stall and never recover. The tutorial assumes one fixed order which AP breaks
 internal static class OnboardingCompatibilityPatches
 {
     private const string BonesAndRitualGroup = "Objectives/GroupTitles/BonesAndRitual";
@@ -12,7 +14,13 @@ internal static class OnboardingCompatibilityPatches
     private const string TempleGroup = "Objectives/GroupTitles/Temple";
     private const int Fragments = 3;
     private static bool fragmentsPlaced;
-    private static bool loggedFailure;
+    private static readonly HashSet<string> failedRepairs = new HashSet<string>();
+
+    // Same line as the plugin's tick: a save that never used Archipelago keeps the game's own
+    // handling.
+    internal static bool IsArchipelagoSave =>
+        ArchipelagoPlugin.Instance?.Client?.IsConnected == true
+        || AppliedItemStore.HasHistoryFor(SaveSlot.Current);
 
     internal static void Tick()
     {
@@ -22,66 +30,75 @@ internal static class OnboardingCompatibilityPatches
             return;
         }
 
+        // The furnace goes first so the teleporter repairs below see it as buildable
+        Run(nameof(GiveFurnaceForWoolhaven), () => GiveFurnaceForWoolhaven(data));
+        Run(nameof(EnableCursesIfOwed), () => EnableCursesIfOwed(data));
+        Run(nameof(ReenableTeleporterIfStranded), () => ReenableTeleporterIfStranded(data));
+        Run(nameof(CreditDevotionStepIfFilled), () => CreditDevotionStepIfFilled(data));
+        Run(nameof(CreditTempleStepIfBuilt), () => CreditTempleStepIfBuilt(data));
+        Run(nameof(CloseOutTutorialIfSkipped), () => CloseOutTutorialIfSkipped(data));
+    }
+
+    // Each repair on its own, so one that throws can't stop the rest. Logged once per repair.
+    private static void Run(string name, Action repair)
+    {
         try
         {
-            EnableCursesIfOwed(data);
-            ReenableTeleporterIfStranded(data);
-            CreditTempleStepIfBuilt(data);
-            CloseOutTutorialIfSkipped(data);
+            repair();
         }
         catch (Exception e)
         {
-            if (!loggedFailure)
+            if (failedRepairs.Add(name))
             {
-                loggedFailure = true;
-                Log.LogWarning($"[AP] An onboarding check failed: {e.Message}");
+                Log.LogWarning($"[AP] Onboarding repair {name} failed: {e.Message}");
             }
         }
     }
 
-    /// Turns casting on when the room that teaches it is out of reach
-    private static void EnableCursesIfOwed(DataManager data)
+    // Woolhaven can't be played without a furnace, the way the base game can't without a Temple,
+    // so it never waits on a point the seed may withhold.
+    internal static void GiveFurnaceForWoolhaven(DataManager data)
     {
-        if (data.EnabledSpells || !data.RatauToGiveCurseNextRun)
+        if (!TutorialState.PlaysWoolhaven(data) || TutorialState.CanBuildFurnace)
         {
             return;
         }
 
-        data.EnabledSpells = true;
-        Log.LogInfo("[AP] Curses were owed from a Darkwood room this seed has not opened, so "
-            + "casting is now on.");
+        UpgradeSystem.UnlockAbility(UpgradeSystem.Type.Building_Furnace);
+        Log.LogInfo("[AP] Woolhaven needs the Rotburn Furnace, so it is unlocked for free.");
     }
 
-    /// Turns the base teleporter back on when the tutorial ended without it.
+    // Turns casting on when the room that teaches it is out of reach
+    private static void EnableCursesIfOwed(DataManager data)
+    {
+        if (data.RatauToGiveCurseNextRun)
+        {
+            TurnCastingOn(data, "curses were owed from a Darkwood room this seed has not opened");
+        }
+    }
+
+    // Turns the base teleporter back on when the tutorial ended without it.
     private static void ReenableTeleporterIfStranded(DataManager data)
     {
-        if (data.UnlockBaseTeleporter || !data.ShowLoyaltyBars || !data.HasPerformedRitual)
+        if (!data.ShowLoyaltyBars || !data.HasPerformedRitual)
         {
             return;
         }
 
-        // Woolhaven seals the base until the furnace is lit (Onboarding.cs:973-975), which
-        // assumes you can buy one. With AP that tech may never arrive,
-        // so only lock while the furnace is actually buildable.
-        if (data.WinterModeActive && !data.BuiltFurnace
-            && UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Building_Furnace))
+        if (!TurnTeleporterOn(data, "the tutorial is over and it was still off"))
         {
             return;
         }
-
-        data.UnlockBaseTeleporter = true;
 
         // Woolhaven door unlock for furnace cases
-        if ((data.WinterModeActive && !data.BuiltFurnace) && data.BaseGoopDoorLocked)
+        if (data.WinterModeActive && !TutorialState.SaveOwnsAnyFurnace(data)
+            && data.BaseGoopDoorLocked)
         {
             BaseGoopDoor.UnblockGoopDoor();
         }
-
-        Log.LogInfo("[AP] Turned the base teleporter back on: the tutorial is over and it was "
-            + "still off.");
     }
 
-    /// Restarts day and night on a save whose tutorial ended with the clock still frozen.
+    // Restarts day and night on a save whose tutorial ended with the clock still frozen.
     internal static void StartTheClockIfFrozen()
     {
         if (!TimeManager.PauseGameTime)
@@ -93,10 +110,10 @@ internal static class OnboardingCompatibilityPatches
         Log.LogInfo($"[AP] The game clock was frozen, day and night are running again.");
     }
 
-    /// Completes a Build Temple step that is asking for a Temple you already have.
+    // Completes a Build Temple step that is asking for a Temple you already have.
     private static void CreditTempleStepIfBuilt(DataManager data)
     {
-        if (data.OnboardingFinished || !TempleIsBuilt())
+        if (data.OnboardingFinished || !TutorialState.SaveOwnsAnyTemple(data))
         {
             return;
         }
@@ -125,7 +142,21 @@ internal static class OnboardingCompatibilityPatches
             + "that is already built, and reopened the base exit.");
     }
 
-    /// Runs the tutorials closing step
+    // The Devotion step only completes on the first meter fill (PlayerFarming.cs:2018). A fill that
+    // came before the step existed, from a Fervour weapon for example, would leave it stuck.
+    private static void CreditDevotionStepIfFilled(DataManager data)
+    {
+        if (data.Level == 0
+            || !ObjectiveManager.HasCustomObjectiveOfType(Objectives.CustomQuestTypes.UnlockSacredKnowledge))
+        {
+            return;
+        }
+
+        ObjectiveManager.CompleteCustomObjective(Objectives.CustomQuestTypes.UnlockSacredKnowledge);
+        Log.LogInfo("[AP] Completed the tutorial's Devotion step, since the meter has already been filled.");
+    }
+
+    // Runs the tutorials closing step
     private static void CloseOutTutorialIfSkipped(DataManager data)
     {
         if (data.ShowLoyaltyBars
@@ -135,7 +166,7 @@ internal static class OnboardingCompatibilityPatches
             return;
         }
 
-        data.UnlockBaseTeleporter = true;
+        TurnTeleporterOn(data, "the tutorial is closed out");
         data.OnboardingFinished = true;
         data.ShowLoyaltyBars = true;
         data.GivenLoyaltyQuestDay = TimeManager.CurrentDay;
@@ -184,58 +215,40 @@ internal static class OnboardingCompatibilityPatches
         return false;
     }
 
-    // The step only ever asks for the first tier, so an upgraded Temple would never satisfy it.
-    internal static bool TempleIsBuilt() =>
-        StructureManager.AccumulateOnAllStructures(
-            FollowerLocation.Base,
-            s => s != null && s.Data != null && IsTemple(s.Data.Type) ? 1 : 0,
-            0) > 0;
-
     // Teleporter and casting, which a player who has crusaded and built a Temple has in vanilla.
-    // The Woolhaven furnace hold is respected like ReenableTeleporterIfStranded does.
     internal static void RepairPastFirstCrusade(DataManager data)
     {
-        var furnaceHold = data.WinterModeActive && !data.BuiltFurnace
-            && UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Building_Furnace);
-        if (!data.UnlockBaseTeleporter && !furnaceHold)
-        {
-            data.UnlockBaseTeleporter = true;
-            Log.LogInfo("[AP] The base teleporter was still off from the tutorial, so it is on again.");
-        }
-
-        if (!data.EnabledSpells)
-        {
-            data.EnabledSpells = true;
-            Log.LogInfo("[AP] Casting was still off from the tutorial, so curses are on again.");
-        }
+        TurnTeleporterOn(data, "it was still off from the tutorial");
+        TurnCastingOn(data, "it was still off from the tutorial");
     }
 
-    internal static bool TempleInSave(DataManager data)
+    // The one place the teleporter is turned back on, so the furnace wait is always respected.
+    // True when it was off and is now on.
+    private static bool TurnTeleporterOn(DataManager data, string why)
     {
-        if (data?.BaseStructures == null)
+        if (data.UnlockBaseTeleporter || TutorialState.WaitingOnFurnace(data))
         {
             return false;
         }
 
-        foreach (var structure in data.BaseStructures)
-        {
-            if (structure != null && IsTemple(structure.Type))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        data.UnlockBaseTeleporter = true;
+        Log.LogInfo($"[AP] Turned the base teleporter back on: {why}.");
+        return true;
     }
 
-    private static bool IsTemple(StructureBrain.TYPES type) =>
-        type == StructureBrain.TYPES.TEMPLE
-        || type == StructureBrain.TYPES.TEMPLE_II
-        || type == StructureBrain.TYPES.TEMPLE_III
-        || type == StructureBrain.TYPES.TEMPLE_IV;
+    private static void TurnCastingOn(DataManager data, string why)
+    {
+        if (data.EnabledSpells)
+        {
+            return;
+        }
 
-    /// Puts the first Commandment Stone fragments in a boss chest when the Darkwood room that
-    /// normally gives them is out of reach.
+        data.EnabledSpells = true;
+        Log.LogInfo($"[AP] Turned casting back on: {why}.");
+    }
+
+    // Puts the first Commandment Stone fragments in a boss chest when the Darkwood room that
+    // normally gives them is out of reach.
     internal static class BossChestFragments
     {
         internal static void Apply(Harmony harmony)
@@ -329,20 +342,17 @@ internal static class OnboardingClockPatch
     {
         try
         {
-            if (ArchipelagoPlugin.Instance?.Client?.IsConnected != true && !AppliedItemStore.HasHistoryFor(SaveSlot.Current))
-            {
-                return;
-            }
-
             var data = DataManager.Instance;
-            if (data == null || !OnboardingCompatibilityPatches.TempleInSave(data))
+            if (data == null
+                || !OnboardingCompatibilityPatches.IsArchipelagoSave
+                || !TutorialState.SaveOwnsAnyTemple(data))
             {
                 return;
             }
 
             OnboardingCompatibilityPatches.StartTheClockIfFrozen();
 
-            if (data.KilledBosses != null && data.KilledBosses.Count > 0)
+            if (TutorialState.HasCrusaded(data))
             {
                 OnboardingCompatibilityPatches.RepairPastFirstCrusade(data);
             }
@@ -350,6 +360,37 @@ internal static class OnboardingClockPatch
         catch (Exception e)
         {
             Log.LogWarning($"[AP] Couldn't check the save for a stalled tutorial: {e.Message}");
+        }
+    }
+}
+
+// The Woolhaven tree's snow steps (the furnace, Furnace II, Furnace III and the Ranch) force one
+// node to Available and wait, menu locked, until it reads Unlocked. The game pays with a free point
+// at 0 points, but withheld points swallow it, so the node is given here and the step closes itself.
+[HarmonyPatch(typeof(UpgradeTreeNode), nameof(UpgradeTreeNode.ForceState))]
+internal static class WoolhavenForcedNodePatch
+{
+    [HarmonyPrefix]
+    private static void Prefix(UpgradeTreeNode __instance, ref UpgradeTreeNode.NodeState state)
+    {
+        try
+        {
+            if (state != UpgradeTreeNode.NodeState.Available
+                || !OnboardingCompatibilityPatches.IsArchipelagoSave)
+            {
+                return;
+            }
+
+            if (UpgradeSystem.UnlockAbility(__instance.Upgrade))
+            {
+                Log.LogInfo($"[AP] The Woolhaven tree requires {__instance.Upgrade}, so it is unlocked for free.");
+            }
+
+            state = UpgradeTreeNode.NodeState.Unlocked;
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"[AP] Couldn't check a Woolhaven tree node: {e.Message}");
         }
     }
 }

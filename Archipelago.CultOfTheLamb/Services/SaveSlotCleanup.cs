@@ -1,4 +1,5 @@
 using System;
+using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
@@ -38,14 +39,43 @@ internal static class SaveSlotCleanup
                 return;
             }
 
-            AppliedItemStore.ForgetSlot(slot);
-            ManagedCollectionStore.Settle(
-                TarotCollectionBacking.Key, slot, TarotCollectionBacking.LegacyKey);
-            UpgradeReveal.ForgetSlot(slot);
+            Forget(slot);
         }
         catch (Exception e)
         {
             Log.LogWarning($"[AP] Could not clear save slot {saveSlot}'s records: {e.Message}");
+        }
+    }
+
+    internal static void Forget(int slot)
+    {
+        AppliedItemStore.ForgetSlot(slot);
+        ManagedCollectionStore.Settle(
+            TarotCollectionBacking.Key, slot, TarotCollectionBacking.LegacyKey);
+        UpgradeReveal.ForgetSlot(slot);
+    }
+
+    // A delete can happen in another r2modman profile, which shares the saves but not our
+    // records, so a new game also starts its slot clean. newGame is false for a normal load.
+    [HarmonyPatch(typeof(SaveAndLoad), nameof(SaveAndLoad.ResetSave))]
+    private static class NewGamePatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(int saveSlot, bool newGame)
+        {
+            if (!newGame)
+            {
+                return;
+            }
+
+            try
+            {
+                Forget(saveSlot >= 10 ? saveSlot - 10 : saveSlot);
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"[AP] Could not clear save slot {saveSlot}'s records for the new game: {e.Message}");
+            }
         }
     }
 }

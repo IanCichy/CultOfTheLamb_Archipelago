@@ -8,7 +8,6 @@ reachable count at every step, in a seed where Anura is free and one where it op
 from BaseClasses import CollectionState
 from test.bases import WorldTestBase
 
-from ..items import PROGRESSIVE_REGION_ACCESS
 
 
 class SnailTestBase(WorldTestBase):
@@ -18,8 +17,8 @@ class SnailTestBase(WorldTestBase):
     def reachable_shrines(self, copies):
         world = self.multiworld.worlds[1]
         state = CollectionState(self.multiworld)
-        for _ in range(copies):
-            state.collect(world.create_item(PROGRESSIVE_REGION_ACCESS), True)
+        for name in world.domain_items()[:copies]:
+            state.collect(world.create_item(name), True)
         return sum(
             self.multiworld.get_location(f"Snail Shrine {n}", 1).can_reach(state)
             for n in range(1, 6)
@@ -55,3 +54,18 @@ class TestSnailAllUnlocked(SnailTestBase):
 
     def test_count_follows_open_regions(self):
         self.assertEqual(self.reachable_shrines(0), 5)
+
+
+class TestSnailProgressive(SnailTestBase):
+    # The same walk with the progressive item, so both kinds of region access are covered.
+    options = {"snail_shrine_checks": True, "region_access_order": "randomized",
+               "region_access_items": "progressive"}
+
+
+class TestNamedDomainPool(SnailTestBase):
+    def test_one_item_per_locked_region(self):
+        world = self.multiworld.worlds[1]
+        pool = [item.name for item in self.multiworld.itempool
+                if item.name.startswith("Bishop's Domain") or item.name.startswith("Progressive")]
+        self.assertEqual(sorted(pool),
+                         sorted(f"Bishop's Domain - {region}" for region in world.region_order[1:]))

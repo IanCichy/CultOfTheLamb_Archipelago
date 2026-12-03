@@ -33,17 +33,17 @@ internal static class CheckNotifier
 
         if (checkIds.Count == 1)
         {
-            // A blue glow means outgoing. Direction is the thing worth reading from the corner
-            // of the eye mid-crusade, and the wording carries everything else.
+            // Green means a send, and no item type is green, so it never reads as a receive. The
+            // item name inside still carries its own type colour.
             ApNotification.Show(
-                Describe(session, checkIds[0]), NotificationBase.Flair.Positive, ApColors.Blue);
+                Describe(session, checkIds[0]), NotificationBase.Flair.Positive, ApColors.Sent);
             return;
         }
 
-        // Yellow for a batch, matching the catch-up and warning slot in the palette. A burst of
+        // The info colour for a batch, matching the catch-up and warning slot. A burst of
         // checks is almost always a reconnect catching up rather than something you just did.
         ApNotification.Show($"Sent {checkIds.Count} checks",
-            NotificationBase.Flair.Positive, ApColors.Yellow);
+            NotificationBase.Flair.Positive, ApColors.Info);
     }
 
     // One check, as two lines: what went where, then which check it was. Falls back to the
@@ -57,13 +57,14 @@ internal static class CheckNotifier
             return $"Checked {location}";
         }
 
+        // Tinted by what the item is, so even a send says whether it mattered
         var item = string.IsNullOrEmpty(scouted.ItemName)
             ? "an item"
-            : ApColors.Sanitize(scouted.ItemName);
+            : ApColors.Tint(scouted.ItemName, ApColors.HexForItem(scouted.Flags));
 
         var headline = scouted.ForLocalPlayer
             ? $"Sent yourself {item}"
-            : $"Sent {item} to " + ApColors.Tint(scouted.PlayerName, ApColors.YellowHex);
+            : $"Sent {item} to " + ApColors.Tint(scouted.PlayerName, ApColors.InfoHex);
 
         return $"{headline}\n{ApColors.Sanitize(location)}";
     }

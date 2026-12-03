@@ -4,17 +4,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Sends a check when a Tarot Card is bought from a hub shop
-/// </summary>
-/// <remarks>
-/// Each hub sells the same named cards every time, so each purchase is a fixed location, 14
-/// across the four hubs. Keyed by enum name ("The Burning Dead" is Skull).
-///
-/// A card bought while disconnected is lost for good. The game saves shop purchases, but tarot
-/// purchases skip that save, so the only trace is the card in PlayerFoundTrinkets, and that looks
-/// the same as an AP grant.
-/// </remarks>
+// Sends a check when a tarot card is bought from a hub shop. Each hub always sells the same
+// cards, so each purchase is a fixed location, 16 across the four hubs, keyed by enum name. A card
+// bought while disconnected is lost: tarot purchases skip the shop's save, so nothing marks it.
 internal class TarotShopService : IService
 {
     private readonly ArchipelagoSession session;

@@ -237,6 +237,13 @@ internal static class DebugActions
         GiveItem(InventoryItem.ITEM_TYPE.BERRY, 5);
         GiveItem(InventoryItem.ITEM_TYPE.GOLD_NUGGET, 3);
 
+        // The four Woolhaven statue offerings (Interaction_DLCShrine.cs:1127), so the statue can
+        // be reached on a test save without opening every region
+        GiveItem(InventoryItem.ITEM_TYPE.MUSHROOM_SMALL, 5);
+        GiveItem(InventoryItem.ITEM_TYPE.CRYSTAL, 5);
+        GiveItem(InventoryItem.ITEM_TYPE.SPIDER_WEB, 5);
+        GiveItem(InventoryItem.ITEM_TYPE.PLEASURE_POINT, 1);
+
         ApNotification.Show("Archipelago: received resources", NotificationBase.Flair.Positive);
     }
 
@@ -1326,11 +1333,165 @@ internal static class DebugActions
 
         DumpMiniBossesInScene();
         DumpSnailShrines();
+#if AP_DEBUG_KEYS
+        DumpCosmeticPools();
+        WorldSurvey.DumpWoolhaven();
+#endif
         Log.LogInfo("[AP] ---- end dump ----");
 
         // Post message on screen as feedback for players
         ApNotification.Show("Archipelago: diagnostics saved to the log for your bug report",
-            NotificationBase.Flair.Positive, ApColors.Blue);
+            NotificationBase.Flair.Positive, ApColors.Info);
+    }
+
+    // Ctrl+F8. Owns every Divine Inspiration upgrade the tree shows and holds one point, the
+    // state where a held point used to stop the meter. The tick should drop it within a second.
+    internal static void FillDivineInspirationTree()
+    {
+        var game = GameManager.GetInstance();
+        if (game == null || DataManager.Instance == null)
+        {
+            Log.LogInfo("[AP] Debug: no save loaded, so the Divine Inspiration tree was left alone.");
+            return;
+        }
+
+        var unlocked = 0;
+        foreach (var upgrade in game.UpgradeTreeConfiguration.AllUpgrades)
+        {
+            // The Leader Tent's gate is open from the start outside Survival, so it counts as visible
+            var hidden = upgrade != UpgradeSystem.Type.Building_LeaderTent
+                && Patches.DivineInspirationShuffle.GatedSlots.Contains(upgrade);
+            if (hidden || UpgradeSystem.GetUnlocked(upgrade))
+            {
+                continue;
+            }
+
+            UpgradeSystem.UnlockAbility(upgrade, instant: true);
+            unlocked++;
+        }
+
+        Patches.DivineInspirationPatch.GrantPoints(1);
+        Log.LogInfo($"[AP] Debug: unlocked {unlocked} Divine Inspiration upgrade(s) and gave 1 point. Something to buy: {Services.DivineInspirationService.SomethingToBuy(game)}, checks remain: {Patches.DivineInspirationPatch.ChecksRemain}.");
+    }
+
+    // Sizes of the per-region form and decoration pools. Debug builds only: it runs to
+    // hundreds of lines, too many for a player's bug report.
+    private static void DumpCosmeticPools()
+    {
+        try
+        {
+            var characters = WorshipperData.Instance?.Characters;
+            if (characters == null)
+            {
+                Log.LogInfo("[AP] Cosmetic pools: no worshipper data loaded.");
+                return;
+            }
+
+            foreach (WorshipperData.DropLocation drop in
+                     System.Enum.GetValues(typeof(WorshipperData.DropLocation)))
+            {
+                var total = 0;
+                var eligible = 0;
+                var lines = new List<string>();
+
+                foreach (var character in characters)
+                {
+                    if (character?.Skin == null
+                        || character.Skin.Count == 0
+                        || character.DropLocation != drop)
+                    {
+                        continue;
+                    }
+
+                    total++;
+                    var skin = character.Skin[0].Skin;
+                    // Every tag that applies, since one form can be both blacklisted and hidden
+                    var tags = new List<string>();
+                    if (string.IsNullOrEmpty(skin))
+                    {
+                        tags.Add("no skin");
+                    }
+                    else
+                    {
+                        if (skin.Contains("Boss"))
+                        {
+                            tags.Add("boss");
+                        }
+
+                        if (DataManager.OnBlackList(skin))
+                        {
+                            tags.Add("blacklist");
+                        }
+                    }
+
+                    if (character.Invariant)
+                    {
+                        tags.Add("invariant");
+                    }
+
+                    if (character.Hidden)
+                    {
+                        tags.Add("hidden");
+                    }
+
+                    var reason = string.Join(", ", tags.ToArray());
+
+                    if (reason.Length == 0)
+                    {
+                        eligible++;
+                    }
+
+                    // Whether the player actually owns it
+                    var held = Safe(() => DataManager.GetFollowerSkinUnlocked(skin).ToString());
+
+                    lines.Add($"{(held == "True" ? "[x]" : "[ ]")} {character.Title}|{skin}"
+                        + (reason.Length == 0 ? string.Empty : $" [{reason}]"));
+                }
+
+                Log.LogInfo($"[AP] Form pool {drop}: {total} total, {eligible} eligible.");
+                foreach (var line in lines)
+                {
+                    Log.LogInfo($"[AP]   form {drop}: {line}");
+                }
+            }
+
+            foreach (DataManager.DecorationType group in
+                     System.Enum.GetValues(typeof(DataManager.DecorationType)))
+            {
+                var types = DataManager.DecorationsForType(group);
+                if (types == null)
+                {
+                    continue;
+                }
+
+                var eligible = 0;
+                var lines = new List<string>();
+                foreach (var type in types)
+                {
+                    var aesthetic =
+                        StructuresData.GetCategory(type) == StructureBrain.Categories.AESTHETIC;
+                    var blacklisted = DataManager.OnDecorationBlacklist(type);
+                    if (aesthetic && !blacklisted)
+                    {
+                        eligible++;
+                    }
+
+                    lines.Add($"{type}"
+                        + (aesthetic ? string.Empty : " [not aesthetic]")
+                        + (blacklisted ? " [blacklist]" : string.Empty));
+                }
+
+                Log.LogInfo($"[AP] Decoration group {group}: {types.Count} total, {eligible} eligible.");
+                foreach (var line in lines)
+                {
+                    Log.LogInfo($"[AP]   decor {group}: {line}");
+                }
+            }
+        }
+        catch (System.Exception e)
+        {
+            Log.LogWarning($"[AP] Couldn't size the cosmetic pools: {e.Message}");
+        }
     }
 
     // Whether the tarot collection is in the state it should be. While connected, the game's

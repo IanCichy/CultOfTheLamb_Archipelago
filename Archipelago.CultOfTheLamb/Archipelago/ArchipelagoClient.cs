@@ -4,13 +4,8 @@ using System;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Core connection state and services
-/// </summary>
-/// <remarks>
-/// Session, login and reconnect live in the ArchipelagoClient.Connection.cs partial.
-/// Receiving items from the server is ArchipelagoItemLogicController.
-/// </remarks>
+// Connection state and the services. Session, login and reconnect are in the
+// ArchipelagoClient.Connection.cs partial; receiving items is ArchipelagoItemLogicController.
 public partial class ArchipelagoClient : IDisposable
 {
     private ArchipelagoSession session;
@@ -18,22 +13,20 @@ public partial class ArchipelagoClient : IDisposable
     public delegate void ClientDisconnected(string reason);
     public event ClientDisconnected OnClientDisconnect;
 
-    // A retry is pending or in flight. Written only by the reconnect machinery in
-    // ArchipelagoClient.Connection. An outside setter could desync it from the cancel flag and
-    // the live coroutine, and the UI reads it to decide whether its buttons do anything
+    // A retry is pending or in flight. Set only by the reconnect code, since an outside writer
+    // could desync it from the live coroutine the panel's buttons depend on.
     public bool Reconnecting { get; private set; }
 
     public static string ConnectedPlayerName { get; private set; }
 
-    // What the last connection attempt actually used, which is what a retry replays and what the
-    // F9 dump reports. Set only by ConnectRoutine, because an outside writer would send the retry
-    // loop at different details than the ones the player is looking at.
+    // What the last connection attempt tried to reach, which is what a retry replays. Set only by
+    // ConnectRoutine, so a retry can't go to different details than the ones the player sees.
     public string LastServerUrl { get; private set; }
     public string LastSlotName { get; private set; }
     public string LastPassword { get; private set; }
     public bool IsConnected => session != null && session.Socket.Connected;
 
-    // ------------------------------------------------------------------ services
+    // ----------------------------------- services -----------------------------------
 
     // Core services that are always on
     internal GoalService GoalService { get; private set; }
@@ -42,6 +35,8 @@ public partial class ArchipelagoClient : IDisposable
 
     // Progression services for core game loops
     internal DivineInspirationService DivineInspirationService { get; private set; }
+    internal CosmeticUnlockService CosmeticUnlockService { get; private set; }
+    internal CosmeticCheckService CosmeticCheckService { get; private set; }
     internal SermonService SermonService { get; private set; }
     internal FollowerMilestoneService FollowerMilestoneService { get; private set; }
     internal BuildingService BuildingService { get; private set; }

@@ -6,14 +6,20 @@ from BaseClasses import ItemClassification
 from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 
+from .cosmetics import (
+    DECORATION_CHECKS, DECORATION_ITEMS, FORM_CHECKS, FORM_ITEMS, NAMED_FORM_CHECKS,
+    REGION_DECORATION_SETS,
+    REGION_FORM_POOLS, decoration_location_names, form_location_names,
+)
 from .items import (
     BROOM_REACHABLE_LEVELS, BUILDINGS,
     CURSES, DI_CURATED_BUNDLES, DI_CURATED_ITEM_NAMES, DI_CURATED_PROGRESSIVE,
     DI_EARLY_ITEM_NAMES,
+    DECORATION_UPGRADES, DI_DECORATION_BUNDLE_ITEM,
     DI_CURATED_SINGLES, DI_FREE_UPGRADES, DI_INTERNAL_BY_DISPLAY,
     DI_POINT, DI_TIER_THRESHOLDS, DIVINE_INSPIRATION,
     SERMON_ITEM_UPGRADES, TAROT_CARDS, WEAPONS, CultOfTheLambItem, EquipmentData,
-    PROGRESSIVE_REGION_ACCESS, TarotCardData, create_item, item_table,
+    PROGRESSIVE_REGION_ACCESS, TarotCardData, create_item, domain_item_name, item_table,
     ap_item_name, di_tech_item, poolable_equipment, poolable_tarot_cards, sermon_item_counts,
     sermon_item_name, trap_table,
     weighted_filler_names,
@@ -26,8 +32,9 @@ from .locations import (
     location_table,
 )
 from .options import (
-    CultOfTheLambOptions, DivineInspirationChecks, DivineInspirationMode, FAST_BUILD_MINUTES,
-    LegendaryWeapons, ObjectiveGuidePinning, RegionAccessOrder, StartingCurses,
+    CultOfTheLambOptions, Decorations, DivineInspirationChecks, DivineInspirationMode,
+    FAST_BUILD_MINUTES, FollowerForms,
+    LegendaryWeapons, ObjectiveGuidePinning, RegionAccessItems, RegionAccessOrder, StartingCurses,
     StartingTarotPool, StartingWeapons,
 )
 from .regions import REGION_NAMES, SACRIFICE_GATED_REGION, create_regions
@@ -36,7 +43,7 @@ from .rules import set_rules
 # Sent in slot data and logged by the client next to its own version, so a player's log says which
 # apworld built the seed. It is not enforced. A mismatch is something to notice while reading a
 # log, not a reason to refuse a connection. Keep in step with ArchipelagoPlugin.PluginVersion.
-MOD_VERSION = "0.9.7"
+MOD_VERSION = "0.10.0"
 
 
 class CultOfTheLambWeb(WebWorld):
@@ -59,6 +66,8 @@ class CultOfTheLambWeb(WebWorld):
             "goal": "bishops",
             "required_count": 4,
             "region_access_order": "vanilla_order",
+            # Progressive, so the regions open in the familiar order rather than any order
+            "region_access_items": "progressive",
             "objective_guide_pinning": "everything",
             "divine_inspiration_mode": "checks_and_points",
             "divine_inspiration_devotion_cap": 70,
@@ -88,8 +97,7 @@ class CultOfTheLambWeb(WebWorld):
             "fast_build": True,
         },
         # Every block on, traps left at the default 5%, and the caps loosened rather than
-        # removed. Uncapped is roughly 24,000 Devotion and ~150 sermons, which is a different
-        # hobby.
+        # removed. Uncapped is roughly 24,000 Devotion and ~150 sermons.
         "Long Haul": {
             "goal": "narinder",
             "region_access_order": "randomized",
@@ -162,21 +170,16 @@ class CultOfTheLambWorld(World):
 
     web = CultOfTheLambWeb()
 
-    # The region that's free from seed start, followed by the other three in the order
-    # they unlock via Progressive Bishop's Domain. Set once in generate_early so
-    # create_regions/set_rules/fill_slot_data all agree on the same per-seed order.
+    # The region that's free from seed start, then the other three. A progressive seed opens
+    # them in this order. Set once in generate_early so every later step agrees on it.
     region_order: List[str]
 
     # The Tarot Cards this seed hands out, and the subset the player begins with. Starting
-    # cards get neither a check nor an item, because you can't earn a card you already have.
-    # create_regions, create_items and fill_slot_data all have to agree on the same pick, which
-    # is why it happens once here.
+    # cards get neither a check nor an item. Picked once so every later step agrees.
     tarot_cards: List[TarotCardData]
     starting_tarot_cards: List[TarotCardData]
 
-    # Same shape for the weapon and curse families: the seed's set, and the subset the player
-    # begins with. create_regions, set_rules, create_items and fill_slot_data all have to
-    # agree on the pick, so it's made once here.
+    # Same shape for the weapon and curse families.
     weapons: List[EquipmentData]
     starting_weapons: List[EquipmentData]
     curses: List[EquipmentData]
@@ -223,11 +226,16 @@ class CultOfTheLambWorld(World):
         opts.randomize_curses.value = int(sd["randomizeCurses"])
         opts.building_checks.value = int(sd["buildingChecks"])
         opts.broom_checks.value = int(sd["broomChecks"])
+        # Missing on seeds from before 0.10.0, which had neither option.
+        opts.follower_forms.value = int(sd.get("followerForms", 0))
+        # Progressive on seeds from before 0.10.0, which had no other kind.
+        opts.region_access_items.value = int(sd.get("regionAccessItems", 1))
+        opts.decorations.value = int(sd.get("decorations", 0))
         opts.divine_inspiration_mode.value = sd["divineInspirationMode"]
         opts.divine_inspiration_checks.value = sd["divineInspirationLocationCount"]
 
-        # Only regions_are_gated reads this now, and it just asks whether the seed is
-        # all_unlocked, so the exact flavour of randomization need not survive the round trip.
+        # Only regions_are_gated reads this, and it only asks whether the seed is all_unlocked,
+        # so the exact flavour of randomization need not survive the round trip.
         opts.region_access_order.value = (
             RegionAccessOrder.option_vanilla_order if sd["randomizeRegionAccess"]
             else RegionAccessOrder.option_all_unlocked
@@ -261,13 +269,8 @@ class CultOfTheLambWorld(World):
     def warn_about_ignored_options(self) -> None:
         """Log the options this YAML set that the rest of its own settings switch off.
 
-        Several options here are only read when another one is in a particular state, and the
-        rest of the world resolves that by quietly doing nothing. That is the right behaviour -
-        erroring would break YAMLs that generate perfectly well today - but silence means a
-        player who asked for 5 starting tarot cards and got 0 has no way to find out why.
-
-        Only fires where the value differs from the option's own default, so leaving an
-        irrelevant option alone costs nobody a warning. Warnings, never errors: every one of
+        Otherwise a player who asked for 5 starting tarot cards and got 0 can't find out why.
+        Only fires where the value differs from the default, and never errors, since each of
         these still generates a valid seed.
         """
         opts = self.options
@@ -373,12 +376,9 @@ class CultOfTheLambWorld(World):
             bool(self.options.include_woolhaven), self.goal_reaches_postgame
         )
 
-        # A shop card's only location is its shop slot, so with shop checks off it has none:
-        # locations.py excludes it from the "Tarot Card - X" block unconditionally, and
-        # regions.py only creates the slot locations when the option is on. Left managed, the
-        # client would withhold the card and send nothing, so the slot could be bought over
-        # and over for gold and never sell out. Handing them back to the game instead means
-        # no item, no location, and buying one works exactly as it does in vanilla.
+        # A shop card's only location is its shop slot, so with shop checks off it has none.
+        # Left managed, the client would withhold it and the slot would never sell out. Handed
+        # back to the game, it gets no item and buying it works as in vanilla.
         if not self.options.tarot_shop_checks:
             shop_cards = {
                 internal
@@ -387,28 +387,14 @@ class CultOfTheLambWorld(World):
             }
             cards = [c for c in cards if c.internal not in shop_cards]
 
-        # The game has no way to give a default card back once it's been taken, so managing one
-        # would create a location nobody can ever check.
-        #
-        # Every route to a permanent unlock ends at TarotCards.UnlockTrinket, and the only things
-        # that reach it are scripted pickups with a CardOverride (Moon, Sun, Lovers2, Joker), the
-        # Mystic Shop's own eight MysticCards, and the hub shop slots. None of those is a default
-        # card. The three functions that would hand over an arbitrary unfound card, namely
-        # GiveNewTrinket, UnlockRandomTrinket and UnlockTrinkets, have no callers at all. A
-        # crusade card pickup draws from GetUnusedFoundTrinkets, meaning cards you already own,
-        # so it is a run buff rather than an unlock. The one thing that does re-add a default is
-        # GameManager.Awake, which writes straight into PlayerFoundTrinkets when it finds the list
-        # empty. That bypasses UnlockTrinket, so no check fires, and the client's sweep removes it
-        # again a second later.
-        #
-        # Handed back to the game for the same reasons as the shop cards above. They get no item
-        # and no location, are not revoked, and the player keeps them as they would in
-        # vanilla.
+        # Default cards are handed back to the game too. Every permanent unlock goes through
+        # TarotCards.UnlockTrinket, and nothing that calls it hands out a default card, so a
+        # location for one could never be checked. The player keeps them as in vanilla.
         cards = [c for c in cards if not c.default]
 
         if self.options.starting_tarot_pool == StartingTarotPool.option_vanilla_defaults:
-            # Empty by construction now that defaults aren't managed, so this asks for no extra
-            # starting cards, which is the honest answer, since all 15 are already in hand.
+            # Always empty, since defaults aren't managed. That asks for no extra starting cards,
+            # which is right: all 15 are already in hand.
             candidates = [c for c in cards if c.default]
         else:
             candidates = list(cards)
@@ -422,8 +408,8 @@ class CultOfTheLambWorld(World):
         return cards, starting
 
     def build_region_order(self) -> List[str]:
-        """The unlock order for this seed. Index 0 is free. The rest gate behind one more
-        Progressive Bishop's Domain each (see rules.set_rules).
+        """The unlock order for this seed. Index 0 is free. The rest gate behind a Bishop's
+        Domain item each (see rules.set_rules).
 
         REGION_NAMES is already in the game's own order, so vanilla_order is just a copy.
         """
@@ -447,7 +433,7 @@ class CultOfTheLambWorld(World):
 
     @property
     def divine_inspiration_enabled(self) -> bool:
-        """Whether this seed creates the 69 Divine Inspiration locations."""
+        """Whether this seed has a Divine Inspiration block at all."""
         return self.options.divine_inspiration_mode != DivineInspirationMode.option_off
 
     @property
@@ -472,14 +458,54 @@ class CultOfTheLambWorld(World):
 
     @property
     def divine_inspiration_location_count(self) -> int:
-        """How many checks this block creates.
+        """How many Divine Inspiration checks this seed creates.
 
-        Only curated_checks makes this an option. Every other mode uses all 69, which is what
-        keeps the option a pure addition rather than a change to existing seeds.
+        Only curated_checks makes this an option. Every other mode uses all 69.
         """
         if self.divine_inspiration_is_curated:
             return self.options.divine_inspiration_checks.value
         return DIVINE_INSPIRATION_COUNT
+
+    @property
+    def decorations_are_free(self) -> bool:
+        """Whether the two decoration techs are handed over at connect rather than randomized.
+
+        Independent of divine_inspiration_mode on purpose. A player asking for all decorations
+        means it in an `off` seed too, where the tree is vanilla and there is no item to remove.
+        """
+        return self.options.decorations in (
+            Decorations.option_unlock_all, Decorations.option_checks_plus_free)
+
+    @property
+    def domains_are_named(self) -> bool:
+        return self.options.region_access_items == RegionAccessItems.option_named
+
+    def domain_items(self) -> List[str]:
+        """This seed's region access items in unlock order, one per locked region. A progressive
+        seed repeats the one name, so the Nth entry always opens region_order[N]."""
+        locked = self.region_order[1:]
+        if self.domains_are_named:
+            return [domain_item_name(region) for region in locked]
+        return [PROGRESSIVE_REGION_ACCESS] * len(locked)
+
+    def has_domains(self, state, count: int) -> bool:
+        """Whether this many locked regions are open, whichever items open them."""
+        if count <= 0:
+            return True
+        if self.domains_are_named:
+            # Distinct items, so a duplicate (start inventory, plando) can't count one region twice
+            return state.has_from_list_unique(set(self.domain_items()), self.player, count)
+        return state.has(PROGRESSIVE_REGION_ACCESS, self.player, count)
+
+    @property
+    def form_checks_on(self) -> bool:
+        return self.options.follower_forms in (
+            FollowerForms.option_checks, FollowerForms.option_checks_plus_free)
+
+    @property
+    def decoration_checks_on(self) -> bool:
+        return self.options.decorations in (
+            Decorations.option_checks, Decorations.option_checks_plus_free)
 
     @property
     def divine_inspiration_gives_items(self) -> Optional[List[str]]:
@@ -493,11 +519,21 @@ class CultOfTheLambWorld(World):
 
         if mode == DivineInspirationMode.option_checks_and_points:
             return [DI_POINT]
+        # Anything granted at connect has no item, which is why the free tier-1 set is filtered
+        # here. decorations: unlock_all puts the two decoration techs in that same category, or
+        # the player would receive an unlock they already hold.
+        granted = set(DI_FREE_UPGRADES)
+        if self.decorations_are_free:
+            granted |= set(DECORATION_UPGRADES)
+
         if mode == DivineInspirationMode.option_checks_and_techs:
             return [u.item_name for u in DIVINE_INSPIRATION
-                    if u.internal not in DI_FREE_UPGRADES]
+                    if u.internal not in granted]
         if mode == DivineInspirationMode.option_curated_checks:
-            return list(DI_CURATED_ITEM_NAMES)
+            # The curated block bundles the two techs into one "Decorations" item, so the whole
+            # bundle goes rather than an upgrade inside it.
+            return [name for name in DI_CURATED_ITEM_NAMES
+                    if not (self.decorations_are_free and name == DI_DECORATION_BUNDLE_ITEM)]
 
         # off and checks_only: the player keeps their own ability points.
         return None
@@ -506,10 +542,8 @@ class CultOfTheLambWorld(World):
     def goal_reaches_postgame(self) -> bool:
         """Whether finishing this seed takes the player past the vanilla final boss.
 
-        Still nothing, Narinder included: the Mystic Cellar and the corrupted set open *after*
-        Narinder dies, so they sit past that win condition just as they sit past the Bishops one,
-        and switching them on would strand other players' items behind content the winner has no
-        reason to play. This is waiting on a goal that genuinely requires post-game content.
+        Never, Narinder included: the Mystic Cellar and the corrupted set open after Narinder
+        dies, so they sit past every win condition and would strand other players' items.
         """
         return False
 
@@ -576,10 +610,9 @@ class CultOfTheLambWorld(World):
         item_pool: List[CultOfTheLambItem] = []
 
         if self.regions_are_gated:
-            # One fewer copy than there are regions. The first region in region_order is always
-            # free, so only the remaining N-1 need to be unlocked.
-            for _ in range(len(REGION_NAMES) - 1):
-                item_pool.append(self.create_item(PROGRESSIVE_REGION_ACCESS))
+            # One per locked region. The first region in region_order is always free.
+            for name in self.domain_items():
+                item_pool.append(self.create_item(name))
 
         if self.options.randomize_sermon_upgrades:
             counts = sermon_item_counts(bool(self.options.include_woolhaven))
@@ -615,6 +648,21 @@ class CultOfTheLambWorld(World):
                 for name in di_items:
                     item_pool.append(self.create_item(name))
 
+        # The cosmetic checks bring their own items, picked at random when there are more
+        # items than checks. Short of that, the rest of their slots take ordinary filler below.
+        self.pooled_form_items = []
+        self.pooled_decoration_items = []
+        if self.form_checks_on:
+            self.pooled_form_items = self.random.sample(
+                FORM_ITEMS, min(len(FORM_ITEMS), sum(FORM_CHECKS.values())))
+        if self.decoration_checks_on:
+            self.pooled_decoration_items = self.random.sample(
+                DECORATION_ITEMS, min(len(DECORATION_ITEMS), sum(DECORATION_CHECKS.values())))
+        for item in self.pooled_form_items:
+            item_pool.append(self.create_item(item.form_item_name))
+        for item in self.pooled_decoration_items:
+            item_pool.append(self.create_item(item.decoration_item_name))
+
         # Without passive lumber and stone, and without the only source of planks and bricks, the
         # base economy has no floor. These two are pinned to sphere 1 rather than left to land
         # wherever. distribute_early_items has a non-advancement branch (Fill.py:441), so neither
@@ -628,30 +676,21 @@ class CultOfTheLambWorld(World):
             for name in DI_EARLY_ITEM_NAMES:
                 self.multiworld.local_early_items[self.player][name] = 1
 
-        # Same treatment, and for a sharper reason: the three Progressive Bishop's Domain copies
-        # are the widest gate here, so where they land decides whether the seed is paced or a wait.
-        # Left to the fill they are three items among the whole multiworld's locations, and a seed
-        # that put all three in other players' games opened the second domain at sphere 37 of 64 -
-        # hours of one biome before anything new. Pinning one copy here guarantees a second domain
-        # early without touching the other two, which stay in the pool and keep the seed a seed.
-        #
-        # Only the first copy: pinning more would spend the sphere-1 budget the comment above
-        # warns about, and would flatten the pacing this is trying to protect.
+        # Same for the first Bishop's Domain item, since region access is the widest gate here.
+        # Left to the fill, all three can land in other games and keep the player in one region
+        # for hours. Only the first, so the sphere-1 budget above isn't spent. In a named seed
+        # that is the item for region_order[1].
         if self.regions_are_gated:
-            self.multiworld.local_early_items[self.player][PROGRESSIVE_REGION_ACCESS] = 1
+            self.multiworld.local_early_items[self.player][self.domain_items()[0]] = 1
 
         # Count the locations actually created rather than the whole table: options can
         # disable whole blocks (sermons, cards, DLC content), and padding to the table size
         # would overfill the pool and fail generation.
         remaining = len(self.multiworld.get_unfilled_locations(self.player)) - len(item_pool)
 
-        # A negative `remaining` means more items than places to put them, and `range()` of a
-        # negative number is empty. Without this the over-full pool ships and AP fails
-        # much later with "Unplaced Items remaining in itempool", naming nothing the player set.
-        #
-        # curated_checks is how you get here. It always contributes all 38 of its items while
-        # divine_inspiration_checks decides how many locations the block has, so a low count plus
-        # other blocks switched off runs out of room.
+        # Otherwise an over-full pool ships and AP fails much later with "Unplaced Items
+        # remaining in itempool", naming nothing the player set. curated_checks causes this: it
+        # always brings all 38 items while divine_inspiration_checks sets its location count.
         if remaining < 0:
             raise OptionError(
                 f"This Cult of the Lamb seed has {-remaining} more item(s) than locations to put "
@@ -716,10 +755,8 @@ class CultOfTheLambWorld(World):
             # rather than wipes. See options.py.
             "vanillaFollowerQuests": self.options.vanilla_follower_quests.value,
 
-            # Boss check ids, so the client stops hardcoding them. Keyed by the game's own
-            # identifier. That is MiniBossController.name for minibosses and Witnesses, and the
-            # FollowerLocation member name for Bishops, which is what the client reads off each
-            # kill.
+            # Boss check ids keyed by what the client reads off each kill: MiniBossController.name
+            # for minibosses and Witnesses, the FollowerLocation member name for Bishops.
             "bossKeyLocations": {
                 key: location_name_to_id[name]
                 for name, key in MINIBOSS_AND_WITNESS_KEYS.items()
@@ -730,9 +767,14 @@ class CultOfTheLambWorld(World):
             },
 
             "randomizeRegionAccess": self.regions_are_gated,
-            # Tells the C# client which region to force-open at start, and the order the
-            # remaining three unlock in as Progressive Bishop's Domain copies arrive.
+            # Tells the C# client which region to force-open at start, and for a progressive
+            # seed the order the other three open in.
             "regionOrder": self.region_order,
+            # named (0) or progressive (1), and which item opens which region when named.
+            "regionAccessItems": self.options.region_access_items.value,
+            "regionItems": {
+                domain_item_name(region): region for region in self.region_order[1:]
+            } if self.domains_are_named else {},
 
             "includeWoolhaven": bool(self.options.include_woolhaven.value),
             "randomizeSermonUpgrades": bool(self.options.randomize_sermon_upgrades.value),
@@ -831,6 +873,39 @@ class CultOfTheLambWorld(World):
             "divineInspirationFreeUpgrades": (
                 list(DI_FREE_UPGRADES) if self.divine_inspiration_grants_upgrades else []
             ),
+            # Granted at connect like the tier-1 set above, but sent separately because that
+            # key is only populated in the two modes that hand out upgrades at all, and a
+            # player asking for all decorations means it in an `off` seed too.
+            "freeDecorationUpgrades": (
+                list(DECORATION_UPGRADES) if self.decorations_are_free else []
+            ),
+            # The techs above cover fifteen decorations. This tells the client to unlock the
+            # rest from the game's own table, which is the only place they are enumerated.
+            "decorations": self.options.decorations.value,
+            # Tells the client whether to unlock forms at connect. The checks and items for the
+            # checks modes are sent below.
+            "followerForms": self.options.follower_forms.value,
+            # Pool or set name -> its check ids, lowest first. The client counts how many of that
+            # pool the save holds and sends that many. Empty when the block is off.
+            "formLocations": {
+                REGION_FORM_POOLS[region]: [location_name_to_id[n] for n in form_location_names(region)]
+                for region in FORM_CHECKS
+            } if self.form_checks_on else {},
+            "decorationLocations": {
+                REGION_DECORATION_SETS[region]: [
+                    location_name_to_id[n] for n in decoration_location_names(region)]
+                for region in DECORATION_CHECKS
+            } if self.decoration_checks_on else {},
+            # Skin -> its check, for forms with one fixed source. Sent once the save holds it.
+            "namedFormLocations": {
+                form.skin: location_name_to_id[form.location] for form in NAMED_FORM_CHECKS
+            } if self.form_checks_on else {},
+            # AP item name -> the game's skin or structure name, for every cosmetic item.
+            "formItems": {c.form_item_name: c.internal for c in FORM_ITEMS},
+            "decorationItems": {c.decoration_item_name: c.internal for c in DECORATION_ITEMS},
+            # In the item pool this seed, so checks_plus_free must not hand them out at connect.
+            "pooledForms": [c.internal for c in getattr(self, "pooled_form_items", [])],
+
             # The item that carries one ability point in checks_and_points.
             "divineInspirationPointItem": DI_POINT,
             # Cumulative unlocks per tier, so a shuffle can rebuild the tree without the client
@@ -839,10 +914,8 @@ class CultOfTheLambWorld(World):
             # Deterministic per seed so a reconnect rebuilds the identical tree.
             "divineInspirationShuffleSeed": self.random.getrandbits(31),
 
-            # Pacing caps. Independent of whether the matching block is randomized, because
-            # they're quality of life rather than randomization settings, so a seed with sermons off
-            # still gets the sermon cap. All three are the same shape client-side. Each is one
-            # postfix clamping a single public static.
+            # Pacing caps, sent whether or not the matching block is randomized, because they're
+            # quality of life. A seed with sermons off still gets the sermon cap.
             "sermonXpCap": self.options.sermon_xp_cap.value,
             # A toggle player-side, a number on the wire: the client clamps build times to
             # this, and 0 means leave the game's own times alone.
@@ -863,7 +936,8 @@ class CultOfTheLambWorld(World):
             "broomLocationCount": BROOM_REACHABLE_LEVELS,
 
             "snailShrineChecks": bool(self.options.snail_shrine_checks.value),
-            # ShellsGifted_0.._4 map to contiguous ids from here.
+            # "Snail Shrine N" ids are contiguous from here. The client sends the Nth once N
+            # shrines hold a Shell, in any order.
             "snailLocationBaseId": location_name_to_id["Snail Shrine 1"],
             "snailLocationCount": SNAIL_SHRINE_COUNT,
 
@@ -876,12 +950,9 @@ class CultOfTheLambWorld(World):
                 for region, cards in TAROT_SHOP_CARDS.items()
                 for display, internal in cards
             },
-            # Sermon item name -> the UpgradeSystem.Type names it unlocks, in order. A
-            # single-entry list is a standalone upgrade. A longer one is a progressive chain
-            # where the Nth copy received unlocks the Nth entry. Sending the mapping instead
-            # of hardcoding it client-side means adding or reordering upgrades can't
-            # silently desync the two sides the way the hardcoded location ids in
-            # CultOfTheLambIds.cs can.
+            # Sermon item name -> the UpgradeSystem.Type names it unlocks, in order. A longer
+            # list is a progressive chain where the Nth copy unlocks the Nth entry. Sent rather
+            # than hardcoded so adding or reordering upgrades can't desync the two sides.
             "sermonUpgrades": {
                 sermon_item_name(name): [
                     internal for internal, dlc in tiers

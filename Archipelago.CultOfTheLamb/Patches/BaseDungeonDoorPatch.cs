@@ -8,7 +8,6 @@ namespace Archipelago.CultOfTheLamb.Patches;
 [HarmonyPatch(typeof(Interaction_BaseDungeonDoor))]
 internal static class BaseDungeonDoorPatch
 {
-    private const string RegionKeyItem = "Progressive Bishop's Domain";
     private const float ExplanationCooldownSeconds = 8f;
     private static float nextExplanation;
 
@@ -86,8 +85,8 @@ internal static class BaseDungeonDoorPatch
             nextExplanation = Time.unscaledTime + ExplanationCooldownSeconds;
             ApNotification.Show(
                 "The AP Gods have sealed this door. Await a "
-                + $"{RegionKeyItem} from the multiworld.",
-                NotificationBase.Flair.None, ApColors.Yellow);
+                + $"{Services.RegionUnlockService.KeyItemFor(__instance.Location)} from the multiworld.",
+                NotificationBase.Flair.None, ApColors.Info);
         }
 
         return false;
@@ -104,6 +103,6 @@ internal static class BaseDungeonDoorPatch
             return;
         }
 
-        __instance.Label = $"Sealed by Archipelago | needs {RegionKeyItem}";
+        __instance.Label = "Sealed by Archipelago | needs " + Services.RegionUnlockService.KeyItemFor(__instance.Location);
     }
 }

@@ -1,16 +1,16 @@
 """Tests for depth bands and the excluded tail.
 
 The failure these defend against isn't an invalid seed - it's a legal, miserable one. With
-`Progressive Bishop's Domain` as the world's only progression item, the fill is free to put
-the copy that opens your fourth region behind "Sermon Upgrade 32", and the whole seed becomes
-one grind with nothing else to do.
+region access items as the world's main progression, the fill is free to put the item that
+opens your fourth region behind "Sermon Upgrade 32", and the whole seed becomes one grind with
+nothing else to do.
 """
 
 from BaseClasses import CollectionState, ItemClassification, LocationProgressType
 from test.bases import WorldTestBase
 from worlds.AutoWorld import call_all
 
-from ..items import PROGRESSIVE_REGION_ACCESS
+from ..items import item_table
 from ..locations import location_table
 from ..regions import REGION_NAMES
 
@@ -72,7 +72,7 @@ class TestDepthBands(RulesTestBase):
             location
             for location in self.multiworld.get_locations(1)
             if location.item is not None
-            and location.item.name == PROGRESSIVE_REGION_ACCESS
+            and location.item.name in self.multiworld.worlds[1].domain_items()
         ]
         self.assertEqual(len(keys), len(REGION_NAMES) - 1)
 
@@ -159,8 +159,8 @@ class TestWoolhavenLeavesBaseBandsAlone(RulesTestBase):
         states = []
         for count in range(len(REGION_NAMES)):
             state = CollectionState(self.multiworld)
-            for _ in range(count):
-                state.collect(world.create_item(PROGRESSIVE_REGION_ACCESS), True)
+            for name in world.domain_items()[:count]:
+                state.collect(world.create_item(name), True)
             states.append(state)
 
         profile = {}
@@ -199,14 +199,13 @@ class TestNoGatingMeansNoBands(RulesTestBase):
             [
                 item
                 for item in self.multiworld.itempool
-                if item.name == PROGRESSIVE_REGION_ACCESS
+                if item_table[item.name].category == "Region"
             ],
             [],
         )
 
     def test_nothing_is_excluded(self):
-        # Only the banded blocks. Neptune's Curse (a region card) is excluded on purpose in every
-        # seed (set_unmodelled_card_rules), since the exclusion is the only true thing to say.
+        # Only the banded blocks.
         excluded = [
             location.name
             for location in self.multiworld.get_locations(1)
@@ -214,3 +213,8 @@ class TestNoGatingMeansNoBands(RulesTestBase):
             and location_table[location.name].category in ("Sermon", "TarotCard")
         ]
         self.assertEqual(excluded, [])
+
+
+class TestDepthBandsProgressive(TestDepthBands):
+    """The same bands when one item name opens every region."""
+    options = dict(TestDepthBands.options, region_access_items="progressive")

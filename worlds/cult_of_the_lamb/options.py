@@ -90,19 +90,21 @@ class VanillaFollowerQuests(Choice):
 
 
 class RegionAccessOrder(Choice):
-    """The order the four crusade regions unlock in, and whether they're gated at all.
+    """Which region is free at the start, and with progressive region items, the order the rest
+    open in. With named region items only the free region comes from this: the others open
+    whenever their own items turn up.
 
-    vanilla_order: the game's own order (Darkwood, Anura, Anchordeep, Silk Cradle), still
-      gated behind Progressive Bishop's Domain items. Just the familiar sequence.
+    vanilla_order: Darkwood is free. With progressive items the rest open in the game's order
+      (Anura, Anchordeep, Silk Cradle).
 
-    randomized: any region can be the free starting one, and the other three unlock in a
-      random per-seed order.
+    randomized: any region can be the free one. With progressive items the rest open in a random
+      per-seed order.
 
     randomized_safe_start: as randomized, but never Silk Cradle first. Getting through it
       costs you a Follower, which is brutal as a seed's opening move, before you have a flock
       to spare.
 
-    all_unlocked: every region open from the start, with no Progressive Bishop's Domain items
+    all_unlocked: every region open from the start, with no Bishop's Domain items
       in the pool. Region access is the main thing shaping a seed, so without it everything is
       reachable from the start. Honestly dont know why I left this in, will likely remove later."""
     display_name = "Region Access Order"
@@ -111,6 +113,22 @@ class RegionAccessOrder(Choice):
     option_randomized_safe_start = 2
     option_all_unlocked = 3
     default = 2
+
+
+class RegionAccessItems(Choice):
+    """How the locked regions open.
+
+    named: one item per region, such as "Bishop's Domain - Anchordeep". Regions open in whatever
+      order their items turn up, so any of them can come early.
+
+    progressive: one item, "Progressive Bishop's Domain", that opens the next region in the
+      seed's order each time you get one.
+
+    Does nothing with region_access_order: all_unlocked."""
+    display_name = "Region Access Items"
+    option_named = 0
+    option_progressive = 1
+    default = 0
 
 
 class IncludeWoolhaven(Toggle):
@@ -276,6 +294,58 @@ class AllowAchievements(Toggle):
     default = False
 
 
+class Decorations(Choice):
+    """What Archipelago does with the base's decorations.
+
+    unchanged: decorations unlock the way the game unlocks them. Two Divine Inspiration techs
+      gate fifteen of them, and those two are randomized along with the tree if the tree is
+      randomized. The rest come from the Mystic Shop, the ghost vendor and the shopkeeper's
+      stock, which this option leaves alone.
+
+    unlock_all: every decoration the game researches or the shopkeeper sells is available from
+      the start, with no check and no item. The two techs leave the item pool, so you never
+      receive an unlock you already hold. Left as the game has them: DLC sets, boss trophies,
+      Mystic Shop stock, quest rewards, seasonal event sets and crossover sets.
+
+    checks: each region's decoration set becomes numbered checks. "Anura - Decoration 3" is your
+      third decoration from Anura's set, in any order. They drop from that region's chests and
+      shops. Adds event, crossover and Twitch decorations to the item pool.
+
+    checks_plus_free: the same checks, and everything unlock_all would give that isn't a check
+      or an item is unlocked at connect."""
+    display_name = "Decorations"
+    option_unchanged = 0
+    option_unlock_all = 1
+    option_checks = 2
+    option_checks_plus_free = 3
+    default = 0
+
+
+class FollowerForms(Choice):
+    """What Archipelago does with follower forms, the animal appearances your followers can take.
+
+    unchanged: forms unlock the way the game unlocks them, as a random one you do not have yet
+      out of dungeon chests, the coin gamble, crusade rewards and a few fixed quests.
+
+    unlock_all: every form the base game can give you is unlocked at connect, plus Woolhaven's
+      forms if you own Woolhaven. Purely cosmetic, so this changes no logic and adds no items.
+      The paid cosmetic packs and the pre-order form are left alone: the game grants those
+      itself when it sees the purchase, so this can never hand you content you have not bought.
+
+    checks: each region's forms become numbered checks. "Darkwood - Follower Form 3" is your
+      third Darkwood form, in any order. They come from that region's chests, rewards and
+      followers. Adds event, crossover and Twitch forms to the item pool.
+
+    checks_plus_free: the same checks, and everything unlock_all would give that isn't a check
+      or an item is unlocked at connect."""
+    display_name = "Follower Forms"
+    option_unchanged = 0
+    option_unlock_all = 1
+    option_checks = 2
+    option_checks_plus_free = 3
+    default = 0
+
+
 class RandomizeWeapons(Toggle):
     """Randomize which weapon families you can find.
 
@@ -373,7 +443,7 @@ class DivineInspirationMode(Choice):
     option_checks_and_points = 2
     option_checks_and_techs = 3
     option_curated_checks = 4
-    default = 2
+    default = 3
 
 
 class DivineInspirationDevotionCap(Range):
@@ -501,6 +571,7 @@ class CultOfTheLambOptions(PerGameCommonOptions):
     objective_guide_pinning: ObjectiveGuidePinning
     vanilla_follower_quests: VanillaFollowerQuests
     region_access_order: RegionAccessOrder
+    region_access_items: RegionAccessItems
     include_woolhaven: IncludeWoolhaven
     randomize_sermon_upgrades: RandomizeSermonUpgrades
     follower_milestone_checks: FollowerMilestoneChecks
@@ -510,6 +581,8 @@ class CultOfTheLambOptions(PerGameCommonOptions):
     starting_tarot_cards: StartingTarotCards
     starting_tarot_pool: StartingTarotPool
     allow_achievements: AllowAchievements
+    decorations: Decorations
+    follower_forms: FollowerForms
     randomize_weapons: RandomizeWeapons
     starting_weapons: StartingWeapons
     legendary_weapons: LegendaryWeapons

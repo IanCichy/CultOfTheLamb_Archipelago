@@ -2,6 +2,10 @@ from typing import Dict, List, NamedTuple, Optional, Set
 
 from BaseClasses import Location
 
+from .cosmetics import (
+    DECORATION_CHECKS, FORM_CHECKS, NAMED_FORM_CHECKS, decoration_location_names,
+    form_location_names,
+)
 from .items import (
     BROOM_LEVEL_COUNT, BUILDINGS, CURSES, DIVINE_INSPIRATION, SERMON_UPGRADES, TAROT_CARDS,
     WEAPONS, location_offset, tarot_tier,
@@ -19,15 +23,11 @@ class LocationData(NamedTuple):
     dlc: bool = False
 
 
-# Each region path is 4 chunks (3 regular crusades against a named miniboss, then the
-# Bishop crusade) plus a 5th bonus chunk (the Witness, a miniboss fight that becomes
-# available after the Bishop is defeated). All names and the region/Bishop/Witness
-# groupings are real. They were confirmed independently via the decompiled FollowerLocation enum's
-# Dungeon{tier}_{region} pattern, the wiki's per-region boss rosters, and williambsm's
-# COTL.Archipelago prototype's own Check enum.
+# Each region has three miniboss crusades, the Bishop, and a Witness that appears once the
+# Bishop is dead. Names and groupings match the FollowerLocation enum and the wiki's boss rosters.
 #
-# Witnesses are part of the free "Relics of the Old Faith" update, not the paid Woolhaven
-# DLC, so they're included unconditionally rather than behind a DLC option.
+# Witnesses come from the free "Relics of the Old Faith" update, not Woolhaven, so they are
+# always included.
 location_table: Dict[str, LocationData] = {
     "Darkwood - Amdusias": LocationData("Darkwood", "Miniboss"),
     "Darkwood - Valefar": LocationData("Darkwood", "Miniboss"),
@@ -54,15 +54,11 @@ location_table: Dict[str, LocationData] = {
     "Silk Cradle - Witness Allocer": LocationData("Silk Cradle", "Witness"),
 }
 
-# The game's own identifier for each boss encounter, sent through slot data so the client doesn't
-# have to hardcode these location ids.
-#
-# Reordering the dict above silently repoints every boss check, and these are the goal-critical
-# ones. That is why they travel as slot data rather than as `3_051_000 + N` positional ids.
+# The game's own identifier for each boss, sent through slot data so the client never hardcodes
+# these goal-critical ids.
 #
 # Minibosses and Witnesses are keyed by MiniBossController.name, which is what
-# DataManager.KilledBosses stores. Confirmed in game by dumping a live boss room. See
-# DcplIdx 3a.
+# DataManager.KilledBosses stores. Confirmed in game. See DcplIdx 3a.
 MINIBOSS_AND_WITNESS_KEYS: Dict[str, str] = {
     "Darkwood - Amdusias": "Boss Mama Worm",
     "Darkwood - Valefar": "Boss Mama Maggot",
@@ -101,16 +97,11 @@ assert set(MINIBOSS_AND_WITNESS_KEYS) | set(BISHOP_DUNGEON_LOCATIONS) == {
     if data.category in ("Miniboss", "Bishop", "Witness")
 }, "the boss key tables and location_table's boss rows have drifted apart"
 
-# Sermon upgrade checks. These are sequential rather than named after specific
-# upgrades: filling the sermon bar is one repeatable event, and which upgrade you'd have
-# picked is exactly what Archipelago is randomizing away. So the Nth fill is the Nth check,
-# and the named upgrades are the items (see items.py SERMON_UPGRADES).
+# Sermon upgrade checks are numbered: the Nth bar fill is the Nth check, and the named upgrades
+# are the items. The last 6 need Woolhaven, since the base game has only 32 upgrades to earn.
 #
-# The last 6 exist only with the Woolhaven DLC, because without it there are only 32 upgrades
-# to earn and the bar stops paying out, so those checks would be unreachable.
-#
-# They live in "Cult" (the home base) rather than a dungeon region: sermons are given at the
-# Temple, so they're gated by follower count and time, not by which regions are unlocked.
+# They live in "Cult" because sermons happen at the Temple and depend on followers and time,
+# not on which regions are open.
 for _i, (_name, _internal, _dlc) in enumerate(SERMON_UPGRADES):
     location_table[f"Sermon Upgrade {_i + 1}"] = LocationData("Cult", "Sermon", _dlc)
 
@@ -122,16 +113,13 @@ FOLLOWER_MILESTONE_COUNT = 20
 for _n in range(1, FOLLOWER_MILESTONE_COUNT + 1):
     location_table[f"Followers Recruited {_n}"] = LocationData("Cult", "Follower")
 
-# Tarot Card shop purchases. Every hub has a shop selling a fixed, named set of cards rather than
-# randomised stock, so each purchase is a stable, identifiable check.
+# Tarot Card shop purchases. Each hub shop sells a fixed set of cards, so each purchase is a
+# stable check. They sit in the paired region because each hub opens through that region's
+# progression (Midas's Cave after Silk Cradle's golden tree, Pilgrim's Passage's shops once the
+# Lighthouse is lit).
 #
-# These live in the paired crusade region rather than "Cult" on purpose: each hub is reached
-# through its region's progression (Midas's Cave opens after the golden tree in Silk Cradle,
-# Pilgrim's Passage's shops need the Lighthouse lit), so putting them here makes them gate
-# naturally instead of all landing in sphere 1 the way the Cult-region blocks do.
-#
-# Display names differ wildly from TarotCards.Card enum names. "The Burning Dead" is Skull and
-# "The Path" is MovementSpeed, so the enum name is carried alongside for the client.
+# Display names differ wildly from TarotCards.Card enum names ("The Burning Dead" is Skull), so
+# the enum name is carried for the client.
 # (display name, TarotCards.Card enum name)
 TAROT_SHOP_CARDS = {
     "Darkwood": [            # Pilgrim's Passage
@@ -171,9 +159,8 @@ TAROT_SHOP_HUBS = {
 # single Shell offering. The game tracks them as DataManager.ShellsGifted_0.._4, and lighting
 # all five unlocks the Snail Follower form.
 #
-# Kept in "Cult" rather than region-gated because which ShrineNumber sits in which hub isn't
-# known yet. The index is a serialized field on the prefab, not something the decompile
-# exposes. Depth rules apply to them so they still spread across spheres.
+# Logic can't see which hub holds which shrine, so Snail Shrine N is the Nth shrine lit, in any
+# order. They live in "Cult", and rules.py gates each on Anura plus enough other open regions.
 SNAIL_SHRINE_COUNT = 5
 
 for _n in range(1, SNAIL_SHRINE_COUNT + 1):
@@ -188,18 +175,12 @@ for _region, _cards in TAROT_SHOP_CARDS.items():
 # Unlocking a Tarot Card, however you did it. Every route ends at the same two unlock methods,
 # so the client sends these without knowing which condition fired.
 #
-# "Cult" rather than a crusade region, because each card's earning condition would mean tracing
-# all 85, and Cult is always reachable so nothing here can become unreachable.
+# Most live in "Cult", which is always reachable. Shop cards are left out, since their slot is
+# already their check, and so are post-game cards, which would sit past the win condition.
+# Region-tied cards go in their region under a separate category, so they get real logic from
+# the region graph and no depth band.
 #
-# Three exclusions:
-#   1. Shop cards. Their slot is already their check, so a second location would pay twice.
-#   2. Post-game cards. Their checks would sit past a Bishops or Witnesses win condition, and an
-#      unreachable location fails generation outright.
-#   3. Region-tied cards. They live in their region under a separate category, so they get real
-#      logic from the region graph and set_depth_rules leaves them alone.
-#
-# The rest are sorted by how hard they are to earn, because a card's band is its position in
-# this table. Left in the game's enum order the bands would be meaningless.
+# Sorted by how hard they are to earn, because a card's band is its position in this table.
 _SHOP_CARD_NAMES = {_display for _cards in TAROT_SHOP_CARDS.values() for _display, _ in _cards}
 
 _card_locations = [
@@ -214,53 +195,52 @@ for _card in sorted(_card_locations, key=tarot_tier):
         _card.dlc,
     )
 
-# Equipping each weapon family and each curse family for the first time this seed.
+# Equipping each weapon family and each curse family for the first time this seed. Not "added
+# to the pool": on an established save the pool already holds every weapon, so that check could
+# never fire.
 #
-# "First equipped", not "first added to the pool", and the difference matters: the pool is
-# real save data that this world never writes to, so on an established save it already
-# contains every weapon and a pool-entry check could never fire again. Equipping is something
-# the player does fresh every seed.
-#
-# They live in "Cult" but never get depth bands. rules.py gates each one on its own item, which
-# is real logic rather than an approximation, and set_depth_rules would overwrite it.
+# No depth bands. rules.py gates each one on its own item, and set_depth_rules would overwrite it.
 for _weapon in WEAPONS:
     location_table[f"Weapon - {_weapon.display}"] = LocationData("Cult", "Weapon", _weapon.dlc)
 
 for _curse in CURSES:
     location_table[f"Curse - {_curse.display}"] = LocationData("Cult", "Curse", _curse.dlc)
 
-# Divine Inspiration unlocks. These are sequential, so the Nth upgrade unlocked in that tree is
-# the Nth check, rather than one named location per upgrade. That shape is the only one that
-# works in all four divine_inspiration_mode values. In checks_and_techs the player never picks
-# anything (Archipelago grants the techs), so a per-upgrade location would fire for whatever the
-# multiworld happened to hand over rather than for anything the player did.
-#
-# It also sidesteps the tree's prerequisites entirely: 11 of the 69 sit behind external systems
-# (PleasureSystem, TailorSystem, DiscipleSystem, System_PlayerTent), which would each need real
-# logic if the locations were named. Sequentially, the player just unlocks 69 things in whatever
-# order the game allows.
-#
-# Same reasoning as "Sermon Upgrade N", which this mirrors.
+# Divine Inspiration unlocks, numbered: the Nth upgrade unlocked is the Nth check. Named
+# locations would break in checks_and_techs, where Archipelago grants the techs and the player
+# picks nothing. Numbering also sidesteps prerequisites, since 11 of the 69 sit behind other
+# systems (PleasureSystem, TailorSystem, DiscipleSystem, System_PlayerTent).
 DIVINE_INSPIRATION_COUNT = len(DIVINE_INSPIRATION)
 
 for _n in range(1, DIVINE_INSPIRATION_COUNT + 1):
     location_table[f"Divine Inspiration {_n}"] = LocationData("Cult", "DivineInspiration")
 
-# First construction of each curated building. Named rather than sequential, unlike most blocks
-# here. Which building you put up is a real choice, so "Build - Kitchen" is a more meaningful
-# check than "Building 12". The client maps Data.ToBuildType straight to an id.
+# First construction of each curated building. Named rather than numbered, because which
+# building you put up is a real choice. The client maps Data.ToBuildType straight to an id.
 #
-# Sorted by the tier of the Divine Inspiration upgrade that unlocks each one, because that order
-# is what the depth bands read: tier-1 buildings land in early bands where they're
-# available, tier-5 ones land deep. Without it the bands would key off list order and mean
-# nothing.
+# Sorted by the tier of the Divine Inspiration upgrade that unlocks each one, so tier-1
+# buildings land in early depth bands and tier-5 ones land deep.
 for _building in sorted(BUILDINGS, key=lambda b: b.tier):
     location_table[f"Build - {_building.display}"] = LocationData("Cult", "Building")
 
 # Broom levels, from sweeping. DataManager.ChoreXPLevel is monotonic and save-persisted, so this
-# is the same sequential shape as the sermon block.
+# is the same numbered shape as the sermon block. Only BROOM_REACHABLE_LEVELS can be reached;
+# the table keeps the rest so ids stay stable, and regions.py never creates them.
 for _n in range(1, BROOM_LEVEL_COUNT + 1):
     location_table[f"Broom Level {_n}"] = LocationData("Cult", "Broom")
+
+# Follower forms and decorations, numbered per region because the game picks which one you get.
+# See cosmetics.py.
+for _region in FORM_CHECKS:
+    for _name in form_location_names(_region):
+        location_table[_name] = LocationData(_region, "FollowerForm")
+
+for _region in DECORATION_CHECKS:
+    for _name in decoration_location_names(_region):
+        location_table[_name] = LocationData(_region, "Decoration")
+
+for _form in NAMED_FORM_CHECKS:
+    location_table[_form.location] = LocationData(_form.region, "FollowerForm")
 
 # Append-only: ids come from enumeration order, and the C# client hardcodes the same
 # offsets (see Utilities/CultOfTheLambIds.cs). Reordering this dict silently repoints every

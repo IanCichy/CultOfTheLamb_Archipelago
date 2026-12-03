@@ -8,7 +8,6 @@ of those would still generate, and would still look right in a spoiler header.
 
 from BaseClasses import CollectionState
 
-from ..items import PROGRESSIVE_REGION_ACCESS
 from ..rules import BISHOP_LOCATIONS, WITNESS_LOCATIONS
 from . import CultOfTheLambTestBase
 
@@ -35,12 +34,12 @@ class TestNarinderGoal(GoalTestBase):
         self.assertFalse(self.completion(self.empty_state()))
 
     def test_needs_every_region(self):
-        """All four Bishops, so every Progressive Bishop's Domain copy. One short must fail."""
+        """All four Bishops, so every region access item. One short must fail."""
         state = self.empty_state()
 
         # One fewer than the three copies a gated seed carries.
-        for _ in range(len(BISHOP_LOCATIONS) - 2):
-            state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        for name in self.world.domain_items()[:len(BISHOP_LOCATIONS) - 2]:
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertFalse(
             self.completion(state), "the Gateway must not open with a region still shut"
@@ -48,8 +47,8 @@ class TestNarinderGoal(GoalTestBase):
 
     def test_complete_with_all_regions(self):
         state = self.empty_state()
-        for _ in range(len(BISHOP_LOCATIONS) - 1):
-            state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        for name in self.world.domain_items():
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertTrue(self.completion(state))
 
@@ -72,14 +71,14 @@ class TestNarinderIgnoresRequiredCount(GoalTestBase):
 
     def test_one_region_is_not_enough(self):
         state = self.empty_state()
-        state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        state.collect(self.get_item_by_name(self.world.domain_items()[0]), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertFalse(self.completion(state))
 
     def test_all_regions_still_required(self):
         state = self.empty_state()
-        for _ in range(len(BISHOP_LOCATIONS) - 1):
-            state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        for name in self.world.domain_items():
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertTrue(self.completion(state))
 
@@ -105,8 +104,8 @@ class TestNarinderVanillaOrder(GoalTestBase):
 
     def test_complete_with_all_regions(self):
         state = self.empty_state()
-        for _ in range(len(BISHOP_LOCATIONS) - 1):
-            state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        for name in self.world.domain_items():
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertTrue(self.completion(state))
 
@@ -131,7 +130,7 @@ class TestBishopsGoalUnchanged(GoalTestBase):
 
     def test_two_bishops_is_enough(self):
         state = self.empty_state()
-        state.collect(self.get_item_by_name(PROGRESSIVE_REGION_ACCESS), prevent_sweep=True)
+        state.collect(self.get_item_by_name(self.world.domain_items()[0]), prevent_sweep=True)
         state.update_reachable_regions(1)
         self.assertTrue(
             self.completion(state), "two regions open should satisfy a required_count of 2"
@@ -147,3 +146,22 @@ class TestWitnessesGoalUnchanged(GoalTestBase):
     def test_witness_locations_exist(self):
         for name in WITNESS_LOCATIONS.values():
             self.assertIn(name, self.location_names)
+
+
+class TestNarinderGoalProgressive(TestNarinderGoal):
+    """The same gate when one item name opens every region."""
+    options = dict(TestNarinderGoal.options, region_access_items="progressive")
+
+
+class TestDuplicateRegionItemCountsOnce(GoalTestBase):
+    """Two copies of one region's item (start inventory, plando) still open one region."""
+    options = {"region_access_order": "randomized", "region_access_items": "named"}
+
+    def test_counts_distinct_regions(self):
+        state = self.empty_state()
+        name = self.world.domain_items()[0]
+        for _ in range(2):
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
+        self.assertTrue(self.world.has_domains(state, 1))
+        self.assertFalse(self.world.has_domains(state, 2))
+

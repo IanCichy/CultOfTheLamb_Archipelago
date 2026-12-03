@@ -19,12 +19,17 @@ internal static class RitualDoorLockPatch
 
     private static bool logged;
 
-    // A proxy for "any ritual is unlocked", reading these two unlocks directly. The game's own
+    // A proxy for "a ritual can be done now", reading these two unlocks directly. The game's own
     // SermonsAndRituals.CheckUnlocked cannot answer this: it reads UnlockedSermonsAndRituals,
     // whose enum has no fire-pit or brainwashing member.
     private static bool CanPerformARitual =>
-        UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Ritual_FirePit)
-        || UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Ritual_Brainwashing);
+        CanAfford(UpgradeSystem.Type.Ritual_FirePit)
+        || CanAfford(UpgradeSystem.Type.Ritual_Brainwashing);
+
+    // Affordable too, because the lock is saved. One set while the player held the bones would
+    // otherwise stand after they spent them, and nothing in the base refills them.
+    private static bool CanAfford(UpgradeSystem.Type ritual) =>
+        UpgradeSystem.GetUnlocked(ritual) && UpgradeSystem.UserCanAffordUpgrade(ritual);
 
     // True on a throw locks the door as vanilla would, which is the lock this patch avoids. Still
     // better than throwing out of BlockGoopDoor and breaking every caller, including load.

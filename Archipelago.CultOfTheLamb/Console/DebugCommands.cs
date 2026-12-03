@@ -130,6 +130,14 @@ internal static class DebugCommands
             "Unlocks one tarot card (tests tarot item grants).",
             DebugActions.UnlockSampleTarot);
 
+        // Ctrl+F8 so it doesn't also fire the plain-F8 tarot unlock
+        BindFeatureKey(config, "FillDivineInspirationKey", KeyCode.F8,
+            "Throwaway saves only: unlocks every Divine Inspiration upgrade the tree shows and "
+            + "gives one point, the state where the meter used to stop. The point should be "
+            + "dropped within a second.",
+            DebugActions.FillDivineInspirationTree,
+            KeyCode.LeftControl);
+
         BindFeatureKey(config, "UnlockFleeceKey", KeyCode.F10,
             "Unlocks one fleece (tests fleece item grants).",
             DebugActions.UnlockSampleFleece);

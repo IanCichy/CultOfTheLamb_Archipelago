@@ -44,17 +44,15 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     multiworld.regions.append(cult)
     menu.connect(cult)
 
-    # Two reasons a card's check can't exist, and location_table carries every card either way -
-    # it's a static, positionally-indexed table, so entries are filtered by name here rather than
-    # removed from it, and by name rather than in get_locations_for_region, which keys off
-    # category and DLC. Applies to both blocks below, since a starting card can be region-tied.
+    # location_table keeps every card because its ids are positional, so cards with no check are
+    # filtered out by name here. Applies to both blocks below, since a starting card can be
+    # region-tied.
     #
     # Already held: a starting card can never be earned again.
     #
-    # Not managed at all: pick_tarot_cards drops the game's 15 default cards (nothing in the game
-    # can re-unlock one) and, with shop checks off, the shop cards. Those stay with the game, so
-    # they get no item. Without this they would still get a location, which is strictly worse
-    # than the bug it replaced. That would be an unreachable check with no item to pair against.
+    # Not managed: pick_tarot_cards hands the 15 default cards (nothing can re-unlock one) and,
+    # with shop checks off, the shop cards back to the game. They get no item, so a location for
+    # them would be an unreachable check.
     managed = {card.display for card in world.tarot_cards}
     begins_with = {card.display for card in world.starting_tarot_cards}
     starting = {
@@ -65,9 +63,8 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     starting |= {f"Weapon - {w.display}" for w in world.starting_weapons}
     starting |= {f"Curse - {c.display}" for c in world.starting_curses}
 
-    # curated_checks shortens the Divine Inspiration block, so the tail of it isn't in this seed.
-    # Dropped by name through the same filter rather than by trimming location_table, because
-    # those ids are positional and append-only. Removing a name would repoint every id after it.
+    # curated_checks shortens the Divine Inspiration block. The tail is dropped by name rather
+    # than trimmed from location_table, whose ids are positional and append-only.
     starting |= {
         f"Divine Inspiration {n}"
         for n in range(world.divine_inspiration_location_count + 1, DIVINE_INSPIRATION_COUNT + 1)
@@ -94,6 +91,8 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
         cult_categories.add("Building")
     if world.options.broom_checks:
         cult_categories.add("Broom")
+    if world.form_checks_on:
+        cult_categories.add("FollowerForm")
     if cult_categories:
         # Weapon/curse families the player begins with are dropped for the same reason as
         # starting tarot cards: you can't earn what you already have. Their names are added
@@ -104,15 +103,17 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
             if name not in starting and name not in woolhaven_out and name not in UNREACHABLE_BROOM
         ], player)
 
-    # Boss checks are always in. Tarot shop checks only when that option is on.
     region_categories = {"Miniboss", "Bishop", "Witness"}
     if world.options.tarot_shop_checks:
         region_categories.add("TarotShop")
     if world.options.randomize_tarot_cards:
-        # Cards whose earn condition is locked to one region. Knucklebones opponents you have to
-        # meet there, Helob's follower shop, the Pilgrim's Passage fisherman. These have real
-        # logic, so they skip the depth bands entirely.
+        # Cards earned in one region: Knucklebones opponents met there, Helob's follower shop,
+        # the Pilgrim's Passage fisherman. The region graph is their real logic, so no depth bands.
         region_categories.add("TarotCardRegion")
+    if world.form_checks_on:
+        region_categories.add("FollowerForm")
+    if world.decoration_checks_on:
+        region_categories.add("Decoration")
 
     for region_name in REGION_NAMES:
         region = Region(region_name, player, multiworld)

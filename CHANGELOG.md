@@ -1,19 +1,70 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
-### Fixed
+### Before you update
 
-- Divine Inspiration Shuffle could hide an upgrade (Farm Plot, for example) in a slot that only
-  appears once Tailor, sin or Disciples unlock. Those slots now keep their own upgrades.
+- Update the mod and AP world together. Seeds generated on 0.10.0 need the 0.10.0 mod.
+- Seeds already in progress will still work on the new mod.
+- Two defaults changed, so a default YAML generates differently than before:
+  `region_access_items` is now `named`, and `divine_inspiration_mode` is now `checks_and_techs`.
+
+### Added
+
+- Each locked region can have its own item ("Bishop's Domain - Anura") which allows regions to open in
+  whatever order their items arrive. This is the new `region_access_items: named`, and the
+  default. `progressive` keeps the single Progressive Bishop's Domain.
+- `follower_forms` and `decorations` options:
+  - `unlock_all` hands over every 'free' form or decoration at connect.
+  - Paid packs and the pre-order form are never given out.
+  - `checks` turns each region's forms and decorations into numbered checks ("Darkwood -
+    Follower Form 3"), with other cosmetics as their items.
+  - `checks_plus_free` does both: the region checks as above, and every other free form or
+    decoration unlocked at connect.
+- With the `checks` options, Webber, Shrew, Squirrel, Starfish, Crab and Axolotl are
+  checks of their own.
+- Four new filler bundles with one per region: Darkwood (Camellia, Grass), Anura (Menticide
+  Mushroom, Pumpkin), Anchordeep (Crystal Shard, Salmon) and Silk Cradle (Spider Silk,
+  Beetroot).
+- Notifications are coloured by what they carry: progression, useful, filler and trap items,
+  checks you send, and info messages each have their own colour.
+- A received bundle's popup now lists what was in it ("+25 Logs, +25 Stone").
+- The Archipelago panel works with a controller.
 
 ### Changed
 
-- Divine Inspiration Shuffle now always places Sleeping Bags, Body Pit, Farm Plot, the Farmer
+- `divine_inspiration_mode` now defaults to `checks_and_techs` (was `checks_and_points`).
+- Divine Inspiration Shuffle always places Sleeping Bags, Body Pit, Farm Plot, the Farmer
   Station, Lumberyard and Stone Mine in tier 1 or 2, and keeps upgrade families in order (Crypt
-  II never before Crypt I).
-- A shuffled tree is laid out differently after updating, even on a seed already in progress.
-  Nothing you've bought is lost.
+  II never before Crypt I). A shuffled tree will be laid out differently after updating, even on a
+  seed already in progress. Nothing you've bought is lost however.
+- Building checks also need the region that supplies their materials (for example Silk Cradle
+  for Spider Silk). In the tech modes, buildings made from refined materials also need the
+  Refinery tech.
+- Woolhaven tarot card checks are excluded, so they only ever hold filler or traps, and the
+  Woolhaven tarot card items are filler.
+- A sealed region door names the item that opens it.
+- Most existing bundles have been rebalanced. Ex: The Ritual Bundle trades a little gold
+  for more bones (50, up from 40).
+
+### Fixed
+
+- Divine Inspiration checks could stop for good once you owned every upgrade you could see,
+  with the rest hidden behind sin, the Tailor or the Disciples. A point you couldn't spend made
+  the Shrine pay gold instead of Devotion. The meter now keeps
+  filling until every check is sent.
+- A Divine Inspiration Point arriving early in the tutorial no longer stops the Shrine from giving
+  Devotion, which the tutorial asks you to collect.
+- Woolhaven's first statue could trap you in the Divine Inspiration tree until you bought the
+  Rotburn Furnace with a point Archipelago never gave. The furnace is now free to unblock this. Likely reworked later.
+- Divine Inspiration Shuffle could hide an upgrade (Farm Plot, for example) in a slot that only
+  appears once Tailor, sin or Disciples unlock. Those slots now keep their own upgrades.
+- The tutorial's ritual door lock now checks whether you can afford the ritual.
+- Dying somewhere the death screen's room doesn't exist and being sent home no longer leaves
+  the world map unable to travel.
+- Starting a new game in a save slot clears that slot's old Archipelago records.
+- Duplicate region items (from start inventory etc..) no longer count as extra regions in
+  logic.
 
 ## 0.9.7
 

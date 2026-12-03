@@ -524,7 +524,6 @@ internal class EquipmentPoolService : IService
 
     internal bool IsGranted(EquipmentType family) => granted.Contains(family);
 
-    // For debugging, F9 prints for this pool. See DebugActions
     internal string DescribeState()
     {
         var pool = Pool();

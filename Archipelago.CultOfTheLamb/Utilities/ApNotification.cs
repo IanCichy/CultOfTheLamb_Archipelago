@@ -25,7 +25,8 @@ internal static class ApNotification
     private static readonly Dictionary<string, string> registeredTerms = new();
 
     // Shows text as a game notification, or holds it until the game is willing to show one.
-    // glow is the flair colour, null keeping the default AP green. See ApColors.
+    // glow is the flair colour, null keeping the default info colour. rainbow cycles it through
+    // every hue instead, for the items that matter most. See ApColors.
     //
     // The game suppresses notifications outright while the HUD is hidden or NotificationsEnabled
     // is off, covering cutscenes, full-screen menus and follower recruitment, and
@@ -33,14 +34,18 @@ internal static class ApNotification
     internal static void Show(
         string text,
         NotificationBase.Flair flair = NotificationBase.Flair.None,
-        Color32? glow = null)
+        Color32? glow = null,
+        bool rainbow = false)
     {
         if (string.IsNullOrEmpty(text))
         {
             return;
         }
 
-        pending.Enqueue(new PendingNotification { Text = text, Flair = flair, Glow = glow });
+        pending.Enqueue(new PendingNotification
+        {
+            Text = text, Flair = flair, Glow = glow, Rainbow = rainbow,
+        });
         Flush();
     }
 
@@ -48,6 +53,11 @@ internal static class ApNotification
     // the key, so this is how the colour reaches the patch. Bounded by the number of distinct
     // messages a session produces, so it is left to grow rather than evicted
     private static readonly Dictionary<string, Color32> keyGlows = new();
+
+    // Keys whose glow cycles, read by the patch the same way as keyGlows
+    private static readonly HashSet<string> rainbowKeys = new();
+
+    internal static bool IsRainbow(string key) => key != null && rainbowKeys.Contains(key);
 
     // The glow registered for a key, or null if it wasn't ours or didn't ask
     internal static Color32? GlowFor(string key) =>
@@ -85,6 +95,11 @@ internal static class ApNotification
         if (next.Glow.HasValue)
         {
             keyGlows[key] = next.Glow.Value;
+        }
+
+        if (next.Rainbow)
+        {
+            rainbowKeys.Add(key);
         }
 
         // The single most useful line for diagnosing "I never saw that popup": it reads the
@@ -158,6 +173,7 @@ internal static class ApNotification
         internal string Text;
         internal NotificationBase.Flair Flair;
         internal Color32? Glow;
+        internal bool Rainbow;
     }
 
     private static readonly Queue<PendingNotification> pending = new();

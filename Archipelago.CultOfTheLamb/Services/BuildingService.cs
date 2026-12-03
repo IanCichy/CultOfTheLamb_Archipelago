@@ -42,7 +42,9 @@ internal class BuildingService : IService
 
     private void OnBuilt(StructureBrain.TYPES type)
     {
-        if (!structureToCheckId.TryGetValue(type, out var checkId))
+        // A second farm plot or bed is the same check, so skip it rather than log a resend each time
+        if (!structureToCheckId.TryGetValue(type, out var checkId)
+            || session.Locations.AllLocationsChecked.Contains(checkId))
         {
             return;
         }
@@ -113,7 +115,6 @@ internal class BuildingService : IService
         return result;
     }
 
-    // For debugging, F9 prints
     internal string DescribeState()
     {
         var standing = structureToCheckId.Keys

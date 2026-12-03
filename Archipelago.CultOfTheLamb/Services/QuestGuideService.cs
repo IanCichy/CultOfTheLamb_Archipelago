@@ -552,10 +552,14 @@ internal class QuestGuideService : IService
 
         if (SlotData.GetBool(slotData, "randomizeRegionAccess"))
         {
+            // A named seed opens regions in whatever order their items arrive, so there is no
+            // "next" to name. Passing no order leaves it off the line.
+            var named = SlotData.ParseNameMap(slotData, "regionItems").Count > 0;
+            var order = named ? null : regionOrder;
             result.Add(new QuestGuideEntry(
                 IdRegions, GoalGroupId, "regions",
                 () => (CountUnlockedRegions(), RegionMapping.RegionToDungeonLocation.Count),
-                (current, target) => DescribeRegions(regionOrder, current, target)));
+                (current, target) => DescribeRegions(order, current, target)));
         }
 
         AddCheckBlock(result, slotData, IdFollowers, "followers",
@@ -743,12 +747,8 @@ internal class QuestGuideService : IService
         return next == null ? line : $"{line} - next: {next}";
     }
 
-    // ------------------------------------------------------------------ diagnostics
-
-    // Included in the F9 state dump, and the whole of the Ctrl+F9 dump.
-    //
-    // The I2 read-back per line is the point. A term that never registered and a UI fault look
-    // identical in game (a blank line), and only this tells them apart
+    // For F9. The I2 read-back per line is the point: a term that never registered and a UI fault
+    // both show as a blank line in game, and only this tells them apart.
     internal string DescribeState()
     {
         var dataManager = DataManager.Instance;

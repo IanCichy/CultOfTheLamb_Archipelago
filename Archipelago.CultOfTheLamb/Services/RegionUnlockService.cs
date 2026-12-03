@@ -2,30 +2,47 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Force-opens dungeon regions by writing directly to DataManager.Instance.UnlockedDungeonDoor.
-/// </summary>
-/// <remarks>
-/// See DcplIdx 3 for the region unlock mechanism. Region 0 in regionOrder is free from connect,
-/// and each further region opens as a "Progressive Bishop's Domain" copy arrives. The matching
-/// Python-side logic is in worlds/cult_of_the_lamb/rules.py.
-/// </remarks>
+// Opens dungeon regions by writing to DataManager.Instance.UnlockedDungeonDoor (DcplIdx 3).
+// Region 0 in regionOrder is free from connect. The rest open in order as Progressive Bishop's
+// Domain copies arrive, or each as its own named item arrives.
 internal class RegionUnlockService : IService
 {
     private readonly List<string> regionOrder;
     private readonly bool gated;
+    // Item name -> region, for region_access_items: named. Empty for a progressive seed.
+    private readonly Dictionary<string, string> regionItems;
     private int unlockedCount;
 
-    internal RegionUnlockService(List<string> regionOrder, bool gated)
+    // Which item a sealed door is waiting on, for its label. Static because the door patch has
+    // no client to ask, and cleared with the session.
+    private static readonly Dictionary<FollowerLocation, string> keyItems =
+        new Dictionary<FollowerLocation, string>();
+
+    internal const string ProgressiveItemName = "Progressive Bishop's Domain";
+
+    internal RegionUnlockService(List<string> regionOrder, bool gated,
+        Dictionary<string, string> regionItems)
     {
         this.regionOrder = regionOrder;
         this.gated = gated;
+        this.regionItems = regionItems ?? new Dictionary<string, string>();
     }
+
+    internal static string KeyItemFor(FollowerLocation location) =>
+        keyItems.TryGetValue(location, out var item) ? item : ProgressiveItemName;
 
     public void Register()
     {
         unlockedCount = 0;
         RegionLockState.Reset();
+        keyItems.Clear();
+        foreach (var pair in regionItems)
+        {
+            if (RegionMapping.RegionToDungeonLocation.TryGetValue(pair.Value, out var location))
+            {
+                keyItems[location] = pair.Key;
+            }
+        }
         if (regionOrder == null || regionOrder.Count == 0)
         {
             Log.LogWarning("[AP] RegionUnlockService: no regionOrder in slot data, nothing to unlock.");
@@ -35,7 +52,7 @@ internal class RegionUnlockService : IService
         // patches would hold every managed region shut with no way to open them.
         RegionLockState.Active = true;
 
-        // all_unlocked has no Progressive Bishop's Domain items, so every region opens now.
+        // all_unlocked has no Bishop's Domain items, so every region opens now.
         if (!gated)
         {
             Log.LogInfo("[AP] All regions unlocked this seed.");
@@ -47,8 +64,9 @@ internal class RegionUnlockService : IService
             return;
         }
 
-        Log.LogInfo($"[AP] Region order this seed: {string.Join(" -> ", regionOrder.ToArray())} "
-            + "(first is free, the rest open in that order).");
+        Log.LogInfo(regionItems.Count > 0
+            ? $"[AP] Free region this seed: {regionOrder[0]}. The rest open as their own Bishop's Domain items arrive."
+            : $"[AP] Region order this seed: {string.Join(" -> ", regionOrder.ToArray())} (first is free, the rest open in that order).");
         UnlockRegion(regionOrder[0]);
         unlockedCount = 1;
     }
@@ -57,6 +75,20 @@ internal class RegionUnlockService : IService
     {
         // Stop enforcing locks on disconnect so the save is playable as vanilla again.
         RegionLockState.Reset();
+        keyItems.Clear();
+    }
+
+    // A named domain item opens its own region, whatever order it arrives in. Opening is a set
+    // add, so a replay is harmless.
+    internal bool TryUnlockByItem(string itemName)
+    {
+        if (itemName == null || !regionItems.TryGetValue(itemName, out var region))
+        {
+            return false;
+        }
+
+        UnlockRegion(region);
+        return true;
     }
 
     // Call when a Progressive Bishop's Domain item is received

@@ -11,10 +11,11 @@ Both ways of breaking it have already shipped once:
 Neither is visible in a spoiler log, so they're asserted here instead.
 """
 
+from BaseClasses import LocationProgressType
 from test.bases import WorldTestBase
 
 from ..items import POSTGAME_TAROT_CARDS, REGION_TAROT_CARDS, TAROT_CARDS
-from ..locations import TAROT_SHOP_CARDS, TAROT_SHOP_HUBS
+from ..locations import TAROT_SHOP_CARDS, TAROT_SHOP_HUBS, location_table
 
 
 def shop_card_internals():
@@ -189,6 +190,47 @@ class TestTarotWithWoolhaven(TarotTestBase):
     def test_slot_data_ids_exist(self):
         self.assert_slot_data_ids_exist()
 
+    def test_woolhaven_cards_are_excluded(self):
+        """Woolhaven cards sit behind chains the logic doesn't model, so none may hold anything that matters."""
+        woolhaven = [
+            location for location in self.multiworld.get_locations(1)
+            if location_table[location.name].dlc
+            and location_table[location.name].category == "TarotCard"
+        ]
+        self.assertGreater(len(woolhaven), 0)
+        for location in woolhaven:
+            self.assertEqual(location.progress_type, LocationProgressType.EXCLUDED, location.name)
+
+
+class TestTarotHeavyWoolhavenSeed(TarotTestBase):
+    """Almost nothing but tarot, so the excluded Woolhaven checks have little filler to draw on.
+
+    Excluded checks only take filler and traps, so the pool must still have enough of those.
+    """
+    options = {
+        "region_access_order": "vanilla_order",
+        "include_woolhaven": 1,
+        "goal": "bishops",
+        "required_count": 4,
+        "randomize_tarot_cards": 1,
+        "tarot_shop_checks": 0,
+        "divine_inspiration_mode": "off",
+        "randomize_sermon_upgrades": 0,
+        "follower_milestone_checks": 0,
+        "building_checks": 0,
+        "broom_checks": 0,
+        "snail_shrine_checks": 0,
+        "randomize_weapons": 0,
+        "randomize_curses": 0,
+    }
+
+    def test_enough_filler_for_the_excluded_checks(self):
+        excluded = [location for location in self.multiworld.get_locations(1)
+                    if location.progress_type == LocationProgressType.EXCLUDED]
+        fillable = [item for item in self.multiworld.itempool
+                    if not item.advancement and not item.useful]
+        self.assertGreaterEqual(len(fillable), len(excluded))
+
 
 class TestTarotWoolhavenPastTheGoal(TarotTestBase):
     # Two Bishops never opens Woolhaven, so its cards get no location and must not be sent.
@@ -255,3 +297,19 @@ class TestTarotDisabled(TarotTestBase):
         self.assertEqual(
             [name for name in self.location_names if name.startswith("Tarot Card - ")], []
         )
+
+
+class TestNeptunesCurseNeedsOnlyPilgrimsPassage(TarotTestBase):
+    """Neptune's Curse is one fish caught in Pilgrim's Passage, Darkwood's hub, so it opens with
+    Darkwood and nothing else."""
+    options = {
+        "randomize_tarot_cards": 1,
+        "region_access_order": "vanilla_order",
+        "starting_tarot_cards": 0,
+    }
+
+    def test_reachable_with_no_items(self):
+        from BaseClasses import CollectionState
+        location = self.multiworld.get_location("Tarot Card - Neptune’s Curse", 1)
+        self.assertEqual(location.parent_region.name, "Darkwood")
+        self.assertTrue(location.can_reach(CollectionState(self.multiworld)))

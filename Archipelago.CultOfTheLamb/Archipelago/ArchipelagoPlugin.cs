@@ -22,7 +22,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     public const string PluginName = "Archipelago.CultOfTheLamb";
     // Keep in step with manifest.json, the csproj VersionPrefix, and MOD_VERSION in
     // worlds/cult_of_the_lamb/__init__.py
-    public const string PluginVersion = "0.9.7";
+    public const string PluginVersion = "0.10.0";
 
     internal static ArchipelagoPlugin Instance { get; private set; }
 
@@ -94,6 +94,9 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         TryStep("the save slot cleanup", Services.SaveSlotCleanup.Register);
 
         TryStep("the debug keys", () => DebugCommands.Init(Config));
+#if AP_DEBUG_KEYS
+        TryStep("the world survey", WorldSurvey.Register);
+#endif
 
         // By hand against a compiler-generated iterator's MoveNext, which would otherwise need
         // its own nested patch class. It carries its own try/catch, so a miss costs a warning.
@@ -208,6 +211,11 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
             // Hands over the free Divine Inspiration upgrades once the tutorial ends
             AP?.DivineInspirationService?.Tick();
+
+            // Decorations and follower forms, which wait only for a save rather than for
+            // the tutorial, since neither touches a tutorial objective.
+            AP?.CosmeticUnlockService?.Tick();
+            AP?.CosmeticCheckService?.Tick();
 
             // Gated on the save rather than on a session: a held-back Temple upgrade or a stalled
             // opening is already in an AP save, so it has to finish whether or not Archipelago is

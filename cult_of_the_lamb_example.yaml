@@ -56,12 +56,39 @@ Cult of the Lamb:
   # Region access
   # ---------------------------------------------------------------------------
 
-  # vanilla_order:         the game's own order, still gated one region at a time
-  # randomized:            any region can be the free starting one
-  # randomized_safe_start: as randomized, but never Silk Cradle first (getting through it
+  # Which region is free at the start. With progressive region items it also sets the order
+  # the rest open in. With named items they open whenever their items turn up.
+  # vanilla_order:         Darkwood is free (progressive: then Anura, Anchordeep, Silk Cradle)
+  # randomized:            any region can be the free one (progressive: random order after it)
+  # randomized_safe_start: Same as randomized, but never Silk Cradle first (getting through it
   #                        costs you a Follower, brutal as an opening move)
   # all_unlocked:          no gating at all, so every region is open from the start
   region_access_order: randomized_safe_start
+
+  # named:       one item per locked region ("Bishop's Domain - Anchordeep")
+  # progressive: one "Progressive Bishop's Domain" item that opens the next region in order
+  # Ignored with all_unlocked, which has no region items.
+  region_access_items: named
+
+  # ---------------------------------------------------------------------------
+  # Cosmetics
+  # ---------------------------------------------------------------------------
+
+  # What happens to the base's decorations.
+  # unchanged:  vanilla DI techs and shops
+  # unlock_all: everything researched or sold by the shopkeeper is available from the start,
+  #             with no check and no item. DLC, event, trophy and Mystic Shop sets stay as they are
+  # checks:     each region's decorations are numbered checks (ex: "Anura - Decoration 3")
+  # checks_plus_free: the checks, plus everything unlock_all gives that isn't a check
+  decorations: unchanged
+
+  # What happens to follower forms
+  # unchanged:  vanilla chests, rewards and quests
+  # unlock_all: every base-game form unlocks for free, plus Woolhaven's if you own it.
+  #             Paid packs are never given out.
+  # checks:     each region's forms are numbered checks (ex: "Darkwood - Follower Form 3")
+  # checks_plus_free: the checks, plus everything unlock_all gives that isn't a check
+  follower_forms: unchanged
 
   # ---------------------------------------------------------------------------
   # DLC
@@ -147,7 +174,7 @@ Cult of the Lamb:
   #                     deeper checks require Progressive Cult copies, so the thing governing
   #                     this block's pace can't turn up last. Resource Production and
   #                     Refining are always early.
-  divine_inspiration_mode: checks_and_points
+  divine_inspiration_mode: checks_and_techs
 
   # How many Divine Inspiration checks the block has (5-69). READ ONLY IN curated_checks. Every
   # other mode always uses all 69.

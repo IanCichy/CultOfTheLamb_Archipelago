@@ -22,6 +22,7 @@ public partial class ArchipelagoItemLogicController : IService
     private readonly EquipmentPoolService weaponPoolService;
     private readonly EquipmentPoolService cursePoolService;
     private readonly DivineInspirationService divineInspirationService;
+    private readonly CosmeticCheckService cosmeticCheckService;
     private readonly ConcurrentQueue<PendingItem> pendingItemIds = new();
 
     internal ArchipelagoItemLogicController(
@@ -31,8 +32,10 @@ public partial class ArchipelagoItemLogicController : IService
         TarotService tarotService,
         EquipmentPoolService weaponPoolService,
         EquipmentPoolService cursePoolService,
-        DivineInspirationService divineInspirationService)
+        DivineInspirationService divineInspirationService,
+        CosmeticCheckService cosmeticCheckService)
     {
+        this.cosmeticCheckService = cosmeticCheckService;
         this.divineInspirationService = divineInspirationService;
         this.session = session;
         this.regionUnlockService = regionUnlockService;
@@ -83,12 +86,10 @@ public partial class ArchipelagoItemLogicController : IService
         var fromSomeoneElse = item.Player != null
             && item.Player.Slot != session.ConnectionInfo.Slot;
 
-        // Read off the flags rather than matched by name. "Dissent Trap" is the only one today,
-        // but more are planned and a hardcoded list would quietly stop being true.
-        var isTrap = item.Flags.HasFlag(ItemFlags.Trap);
-
+        // Kept as the server's flags rather than matched by name. "Dissent Trap" is the only trap
+        // today, but more are planned and a hardcoded list would quietly stop being true.
         return new PendingItem(
-            item.ItemId, fromSomeoneElse ? item.Player.Alias : null, isTrap);
+            item.ItemId, fromSomeoneElse ? item.Player.Alias : null, item.Flags);
     }
 
     private readonly struct PendingItem
@@ -98,13 +99,14 @@ public partial class ArchipelagoItemLogicController : IService
         // Who found it, or null when it was our own world
         internal readonly string SenderName;
 
-        internal readonly bool IsTrap;
+        // Progression, useful, filler or trap
+        internal readonly ItemFlags Flags;
 
-        internal PendingItem(long itemId, string senderName, bool isTrap)
+        internal PendingItem(long itemId, string senderName, ItemFlags flags)
         {
             ItemId = itemId;
             SenderName = senderName;
-            IsTrap = isTrap;
+            Flags = flags;
         }
     }
 
@@ -123,7 +125,7 @@ public partial class ArchipelagoItemLogicController : IService
 
         while (pendingItemIds.TryDequeue(out var item))
         {
-            ApplyItem(item.ItemId, item.SenderName, item.IsTrap);
+            ApplyItem(item.ItemId, item.SenderName, item.Flags);
         }
 
         UpgradeReveal.FlushClaimed();
@@ -147,8 +149,9 @@ public partial class ArchipelagoItemLogicController : IService
     // Replayed items are not skipped wholesale. The services that reset on Register (regions,
     // sermons, equipment) need the replay to rebuild their state, and all of them are idempotent.
     // Only the stacking grants are suppressed, meaning filler and Follower Level Up
-    private void ApplyItem(long itemId, string senderName, bool isTrap)
+    private void ApplyItem(long itemId, string senderName, ItemFlags flags)
     {
+        var isTrap = flags.HasFlag(ItemFlags.Trap);
         var itemName = session.Items.GetItemName(itemId);
 
         var isReplay = replaysRemaining > 0;
@@ -172,21 +175,33 @@ public partial class ArchipelagoItemLogicController : IService
             // Named sender when there is one, so this reads as the mirror of the sent popup.
             var from = senderName == null
                 ? string.Empty
-                : $" from {ApColors.Tint(senderName, ApColors.YellowHex)}";
+                : $" from {ApColors.Tint(senderName, ApColors.InfoHex)}";
 
-            // Green glow = incoming, red = a trap landing on you. Worth noticing before you
-            // work out why the game just got harder, so the flair matches the colour.
-            var glow = isTrap ? ApColors.Red : ApColors.Green;
+            // The glow and the name both say what kind of item it is. Progression, the most
+            // important kind, gets a glow that cycles through every colour.
+            var glow = ApColors.ForItem(flags);
+            var rainbow = !isTrap && flags.HasFlag(ItemFlags.Advancement);
             var flair = isTrap ? NotificationBase.Flair.Negative : NotificationBase.Flair.Positive;
 
             // Null or empty for an id the datapackage doesn't carry, which would otherwise
             // show as a bare "Received"
-            var shown = string.IsNullOrEmpty(itemName) ? "an item" : ApColors.Sanitize(itemName);
+            var shown = string.IsNullOrEmpty(itemName)
+                ? "an item"
+                : ApColors.Tint(itemName, ApColors.HexForItem(flags));
 
-            ApNotification.Show($"Received {shown}{from}", flair, glow);
+            // A bundle says what's in it, since its name alone doesn't
+            var contents = FillerService.Describe(itemName);
+            var detail = contents == null ? string.Empty : "\n" + ApColors.Sanitize(contents);
+
+            ApNotification.Show($"Received {shown}{from}{detail}", flair, glow, rainbow);
         }
 
         // --- idempotent, always applied (including on replay) ---
+
+        if (regionUnlockService != null && regionUnlockService.TryUnlockByItem(itemName))
+        {
+            return;
+        }
 
         if (itemId == CultOfTheLambIds.ProgressiveRegionAccessItemId)
         {
@@ -227,6 +242,12 @@ public partial class ArchipelagoItemLogicController : IService
         // must not.
         if (divineInspirationService != null
             && divineInspirationService.TryApplyItem(itemName, isReplay))
+        {
+            return;
+        }
+
+        // A set Add like the cards, so it replays. Rebuilding a fresh save needs that.
+        if (cosmeticCheckService != null && cosmeticCheckService.TryApplyItem(itemName))
         {
             return;
         }

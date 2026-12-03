@@ -115,7 +115,7 @@ internal abstract class ApPanelBase
         // The screen size is in here because a zero height scales the window to nothing while
         // everything else looks healthy, and the old code logged nothing on any path
         Log.LogInfo($"[AP] Opened the {Title} panel. Screen {Screen.width}x{Screen.height}, "
-            + $"scale {CurrentScale():0.000}. Escape or the pause button closes it.");
+            + $"scale {CurrentScale():0.000}. Escape, pause or back closes it.");
     }
 
     internal void Close(string reason = "requested")
@@ -158,6 +158,8 @@ internal abstract class ApPanelBase
     // must not run through the thing that cannot draw
     internal static void TickAll()
     {
+        UnlockGameNavigatorWhenDue();
+
         for (var i = 0; i < panels.Count; i++)
         {
             try
@@ -198,9 +200,71 @@ internal abstract class ApPanelBase
 
         if (ClosePressed())
         {
-            Close("Escape or the pause button");
+            Close("Escape, pause or back");
+            return;
         }
+
+        OnTick();
     }
+
+    // Per-frame work while open, such as controller input. Does nothing by default
+    protected virtual void OnTick()
+    {
+    }
+
+    // The game's UI actions (RewiredUIInputSource.cs:39-69)
+    protected const int UiHorizontalAction = 35;
+    protected const int UiAcceptAction = 38;
+    protected const int UiCancelAction = 39;
+
+    // Controller only. Rewired also maps keyboard keys like Space and Backspace to these, which
+    // would fire while the player types in a field.
+    protected static bool ControllerButtonDown(int action)
+    {
+        if (!Rewired.ReInput.isReady)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var player = Rewired.ReInput.players.GetPlayer(i);
+            if (player != null && player.GetButtonDown(action) && UsingController(player))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected static float ControllerAxis(int action)
+    {
+        if (!Rewired.ReInput.isReady)
+        {
+            return 0f;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var player = Rewired.ReInput.players.GetPlayer(i);
+            if (player == null || !UsingController(player))
+            {
+                continue;
+            }
+
+            var value = player.GetAxis(action);
+            if (Mathf.Abs(value) > 0.01f)
+            {
+                return value;
+            }
+        }
+
+        return 0f;
+    }
+
+    private static bool UsingController(Rewired.Player player) =>
+        player.controllers.GetLastActiveController()?.type == Rewired.ControllerType.Joystick;
 
     // Escape, plus the pause button so a controller player is not stuck behind a window they have
     // no pointer for. Once the game's UI input is suspended they cannot reach the drawn Close button
@@ -235,6 +299,11 @@ internal abstract class ApPanelBase
                 {
                     return true;
                 }
+            }
+
+            if (ControllerButtonDown(UiCancelAction))
+            {
+                return true;
             }
         }
         catch (Exception e)
@@ -402,6 +471,8 @@ internal abstract class ApPanelBase
     // :24, :33). A disabled module drops out of the EventSystem's list, so input stops all the same.
     private void SuspendGameUi()
     {
+        LockGameNavigator();
+
         var eventSystem = EventSystem.current;
         if (eventSystem == null)
         {
@@ -430,5 +501,52 @@ internal abstract class ApPanelBase
         }
 
         suspendedModules.Clear();
+
+        // A frame late, or the B or A that closed the panel also reaches the menu behind it
+        if (lockedNavigator)
+        {
+            unlockNavigatorFrame = Time.frameCount + 1;
+        }
+    }
+
+    // The game's menus read the controller through UINavigatorNew, not the EventSystem, so
+    // without this the stick moves both the panel and the pause menu. The game's own error popup
+    // uses the same two locks (ErrorMessage.cs:15-25).
+    private static bool lockedNavigator;
+    private static bool navigatorWasLocked;
+    private static int unlockNavigatorFrame = -1;
+
+    private static void LockGameNavigator()
+    {
+        var navigator = MonoSingleton<src.UINavigator.UINavigatorNew>.Instance;
+        if (navigator == null || lockedNavigator)
+        {
+            return;
+        }
+
+        // Left alone if the game had it locked already, so closing doesn't unlock its menu
+        navigatorWasLocked = navigator.LockInput || navigator.LockNavigation;
+        navigator.LockInput = true;
+        navigator.LockNavigation = true;
+        lockedNavigator = true;
+        unlockNavigatorFrame = -1;
+    }
+
+    private static void UnlockGameNavigatorWhenDue()
+    {
+        if (unlockNavigatorFrame < 0 || Time.frameCount < unlockNavigatorFrame)
+        {
+            return;
+        }
+
+        unlockNavigatorFrame = -1;
+        lockedNavigator = false;
+
+        var navigator = MonoSingleton<src.UINavigator.UINavigatorNew>.Instance;
+        if (navigator != null && !navigatorWasLocked)
+        {
+            navigator.LockInput = false;
+            navigator.LockNavigation = false;
+        }
     }
 }

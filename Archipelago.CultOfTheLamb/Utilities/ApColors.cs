@@ -1,42 +1,57 @@
+using Archipelago.MultiClient.Net.Enums;
 using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// The Archipelago palette, as both <see cref="Color32"/> (for notification glow tints) and hex
-/// strings (for TMP <c>&lt;color=#…&gt;</c> tags in message text).
-/// </summary>
-/// <remarks>
-/// Both forms live here so they can't drift apart.
-///
-/// The glow tint and the inline tags are independent surfaces. The glow tint recolours the glow
-/// graphics, not the text label. A popup can therefore carry direction in its glow and a player's
-/// name in its wording at the same time.
-/// </remarks>
+// The mod's notification colours, as Color32 for the glow tint and as hex for colour tags in
+// message text, kept together so the two can't drift apart. The glow and the text colour are
+// set separately, so one popup can show both an item's type and a player's name.
 internal static class ApColors
 {
-    // Traps
-    internal const string RedHex = "#c97682";
+    // Named by what each colour means, not by the colour, so a tweak never leaves a constant
+    // called Yellow that holds pink. Hues sit next to the game's own teal and red, lightened so
+    // item names read on the dark banner. Each hex string colours text and its Color32 the glow,
+    // so the two must change together.
 
-    // Other players names, warnings, catch-up batches
-    internal const string YellowHex = "#eee391";
+    // Traps, and bad news like a Death Link
+    internal const string TrapHex = "#ec4a35";
 
-    // Outgoing checks
-    internal const string BlueHex = "#767ebd";
+    // Other players' names, info and warnings, catch-up batches
+    internal const string InfoHex = "#ea4cc6";
 
-    // Incoming items
-    internal const string GreenHex = "#75c275";
+    // Useful items
+    internal const string UsefulHex = "#38b4e6";
 
-    // Unused so far. Kept because the palette is the Archipelago one and should stay whole
-    internal const string PinkHex = "#ca94c2";
-    internal const string OrangeHex = "#d9a07d";
+    // Checks you send. No item type uses it, so a send never looks like a receive
+    internal const string SentHex = "#2fdcb3";
 
-    internal static readonly Color32 Red = new(0xC9, 0x76, 0x82, 0xFF);
-    internal static readonly Color32 Yellow = new(0xEE, 0xE3, 0x91, 0xFF);
-    internal static readonly Color32 Blue = new(0x76, 0x7E, 0xBD, 0xFF);
-    internal static readonly Color32 Green = new(0x75, 0xC2, 0x75, 0xFF);
-    internal static readonly Color32 Pink = new(0xCA, 0x94, 0xC2, 0xFF);
-    internal static readonly Color32 Orange = new(0xD9, 0xA0, 0x7D, 0xFF);
+    // Progression items
+    internal const string ProgressionHex = "#bf4ae6";
+
+    // Filler items
+    internal const string FillerHex = "#e9bd3a";
+
+    internal static readonly Color32 Trap = new(0xEC, 0x4A, 0x35, 0xFF);
+    internal static readonly Color32 Info = new(0xEA, 0x4C, 0xC6, 0xFF);
+    internal static readonly Color32 Useful = new(0x38, 0xB4, 0xE6, 0xFF);
+    internal static readonly Color32 Sent = new(0x2F, 0xDC, 0xB3, 0xFF);
+    internal static readonly Color32 Progression = new(0xBF, 0x4A, 0xE6, 0xFF);
+    internal static readonly Color32 Filler = new(0xE9, 0xBD, 0x3A, 0xFF);
+
+    // What kind of item this is, from the server's own flags, so a player can tell a Bishop's
+    // Domain from a bundle at a glance. A trap can be flagged progression too, and the trap is the
+    // thing worth warning about, so it wins.
+    internal static Color32 ForItem(ItemFlags flags) =>
+        flags.HasFlag(ItemFlags.Trap) ? Trap
+        : flags.HasFlag(ItemFlags.Advancement) ? Progression
+        : flags.HasFlag(ItemFlags.NeverExclude) ? Useful
+        : Filler;
+
+    internal static string HexForItem(ItemFlags flags) =>
+        flags.HasFlag(ItemFlags.Trap) ? TrapHex
+        : flags.HasFlag(ItemFlags.Advancement) ? ProgressionHex
+        : flags.HasFlag(ItemFlags.NeverExclude) ? UsefulHex
+        : FillerHex;
 
     // Wraps text in a TMP colour tag.
     internal static string Tint(string text, string hex) =>

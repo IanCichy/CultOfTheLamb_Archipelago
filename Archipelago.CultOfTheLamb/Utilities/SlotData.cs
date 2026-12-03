@@ -54,6 +54,30 @@ internal static class SlotData
         return result;
     }
 
+    // A name -> name mapping, e.g. an item to the region it opens. Empty when the key is missing
+    internal static Dictionary<string, string> ParseNameMap(
+        IReadOnlyDictionary<string, object> slotData, string key)
+    {
+        if (!slotData.TryGetValue(key, out var raw) || raw is not JObject mapping)
+        {
+            return new Dictionary<string, string>();
+        }
+
+        return mapping.ToObject<Dictionary<string, string>>();
+    }
+
+    // A plain list of names. Empty when the key is missing
+    internal static List<string> ParseNames(
+        IReadOnlyDictionary<string, object> slotData, string key)
+    {
+        if (!slotData.TryGetValue(key, out var raw) || raw is not JArray names)
+        {
+            return new List<string>();
+        }
+
+        return names.ToObject<List<string>>();
+    }
+
     // A name -> list-of-names mapping, e.g. an item to the upgrades it grants
     internal static Dictionary<string, List<string>> ParseNameLists(
         IReadOnlyDictionary<string, object> slotData, string key)
@@ -77,15 +101,20 @@ internal static class SlotData
     }
 
     // A name to location id mapping, keeping the names. ParseIdValues throws the keys away, but
-    // several blocks need them to tell which thing an id belongs to
+    // several blocks need them to tell which thing an id belongs to. optional is for a key that
+    // older seeds don't have, so its absence isn't worth a warning
     internal static Dictionary<string, long> ParseIdMap(
-        IReadOnlyDictionary<string, object> slotData, string key)
+        IReadOnlyDictionary<string, object> slotData, string key, bool optional = false)
     {
         var result = new Dictionary<string, long>();
 
         if (!slotData.TryGetValue(key, out var raw) || raw is not JObject mapping)
         {
-            Log.LogWarning($"[AP] Slot data has no '{key}' mapping.");
+            if (!optional)
+            {
+                Log.LogWarning($"[AP] Slot data has no '{key}' mapping.");
+            }
+
             return result;
         }
 

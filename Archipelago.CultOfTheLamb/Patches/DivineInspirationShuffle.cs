@@ -39,7 +39,7 @@ internal static class DivineInspirationShuffle
     // Slots whose node hides itself until a system outside the tree unlocks (the node's
     // requiresUpgrade, read from the F4 node dump). An upgrade shuffled into one was invisible,
     // which is how a player lost Farm Plot to the Tailor slot.
-    private static readonly HashSet<UpgradeSystem.Type> GatedSlots = new()
+    internal static readonly HashSet<UpgradeSystem.Type> GatedSlots = new()
     {
         UpgradeSystem.Type.Building_Tailor,                     // TailorSystem
         UpgradeSystem.Type.Building_Shrine_Disciple_Boost,      // DiscipleSystem

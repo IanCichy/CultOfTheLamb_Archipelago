@@ -23,6 +23,11 @@ internal static class DeathRoomSafetyPatch
     {
         Time.timeScale = 1f;
         Log.LogInfo($"[AP] Died where there is no {room}. Returning to base instead.");
+
+        // ToShip doesn't update CurrentLocation, and the world map won't travel to the location
+        // it holds (UIWorldMapMenuController.cs:182), so it has to say Base.
+        DataManager.Instance.CurrentLocation = FollowerLocation.Base;
+
         GameManager.ToShip("Base Biome 1", 2f, MMTransition.Effect.BlackFade);
     }
 

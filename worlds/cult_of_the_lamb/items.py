@@ -3,27 +3,19 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from BaseClasses import Item, ItemClassification
 
-# Base ids for this world.
-#
-# These do not need to be globally unique. Archipelago namespaces the datapackage by game:
-# "different games may reuse these names or IDs" (docs/network protocol.md), and "locations can
-# share IDs with other games' locations" (docs/world api.md). There is no registry to check them
-# against, and moving them would invalidate every existing seed for no gain.
-#
-# The two real constraints, both asserted below the table: ids must be unique within this world,
-# and must fit in 1..2^53-1 (Archipelago recommends staying under 2^31-1, which these do).
+from .cosmetics import DECORATION_ITEM_OFFSET, DECORATION_ITEMS, FORM_ITEM_OFFSET, FORM_ITEMS
+
+# Base ids for this world. Archipelago namespaces ids by game, so they only need to be unique
+# within it, which the asserts at the bottom check. Moving them would break every existing seed.
 offset = 3_050_000
 
-# Locations start here, so item ids must stay below it. Declared alongside the item offset rather
-# than in locations.py so the two can't drift apart. locations.py imports it.
+# Locations start here, so item ids must stay below it. Kept beside the item offset so the two
+# can't drift apart.
 location_offset = 3_051_000
 
 
-# Archipelago item names carry their category, so that a player in another game who receives
-# "Strength from Within" or "Kitchen" can tell what they've just found. Locations have always read
-# this way, as in "Tarot Card - The Stray" and "Build - Kitchen", and the separator matches them.
-#
-# Filler, traps and the region-access item are left bare. Their names already say what they are.
+# Item names carry their category, so a player in another game who receives "Kitchen" can tell
+# what it is. Filler, traps and region access are left bare, since their names already say.
 CATEGORY_PREFIXES: Dict[str, str] = {
     "Tarot": "Tarot Card",
     "Weapon": "Weapon",
@@ -36,13 +28,8 @@ CATEGORY_PREFIXES: Dict[str, str] = {
 
 
 def ap_item_name(category: str, display: str) -> str:
-    """The Archipelago item name for an in-game thing.
-
-    `display` stays the game's own name everywhere else, in locations, slot data values and the
-    client's lookups, so this is the single place a prefix is added. Item names are dict keys in
-    slot data and the client matches received items against them, so a prefix applied at only some
-    of the call sites would make those items silently stop applying.
-    """
+    """The Archipelago item name for an in-game thing. The one place a prefix is added, since
+    the client matches received items by name and a prefix missing anywhere would break that."""
     prefix = CATEGORY_PREFIXES.get(category)
     return f"{prefix} - {display}" if prefix else display
 
@@ -52,8 +39,7 @@ class ItemData(NamedTuple):
     code: Optional[int]
     classification: ItemClassification
     category: str
-    # Woolhaven (the game's only major gameplay DLC) content. Excluded from the pool unless
-    # the Include Woolhaven DLC option is on. See options.py for why that matters.
+    # Woolhaven content, only pooled with include_woolhaven on.
     dlc: bool = False
 
 
@@ -61,28 +47,26 @@ class CultOfTheLambItem(Item):
     game: str = "Cult of the Lamb"
 
 
-# Region/Bishop names, weapon names, Tarot Card names, and Relic names below are real,
-# cross-checked against the game wiki. Doctrine and (base-game, non-DLC)
-# Structure names are still placeholders. The wiki page for Doctrines wasn't sourced yet,
-# and StructureBrain.cs's full base-game enum hasn't been read (see DcplIdx open
-# questions). Don't treat "Doctrine Unlock"/"Structure Unlock" as anything but stand-ins.
-
-# Which of the 4 regions is free at seed start (and the order the other 3 unlock in) is
-# randomized per seed. See regions.REGION_NAMES, CultOfTheLambWorld.region_order and rules.py.
-# So instead of 3 separately-named "X Access" items, there's a single progressive item. The Nth
-# copy received opens the Nth-still-locked region in that seed's random order.
+# Which region is free, and the order of the rest, is rolled per seed (region_order). The
+# progressive item opens the next region in that order each time it arrives.
 PROGRESSIVE_REGION_ACCESS = "Progressive Bishop's Domain"
 
-# The Temple sermon upgrades, in the wiki's tier order. Display names are the real in-game
-# names. The second element is the UpgradeSystem.Type the C# client passes to
-# UpgradeSystem.UnlockAbility(). Order here defines the item ids (SERMON_ITEM_OFFSET + index)
-# and must stay append-only, because the client hardcodes the same offsets.
+# region_access_items: named instead gives each region its own item. The free region's item is
+# left out of the pool.
+DOMAIN_REGIONS = ["Darkwood", "Anura", "Anchordeep", "Silk Cradle"]
+
+
+def domain_item_name(region: str) -> str:
+    return f"Bishop's Domain - {region}"
+
+
+DOMAIN_ITEMS = [domain_item_name(region) for region in DOMAIN_REGIONS]
+
+# The Temple sermon upgrades in tier order, with the UpgradeSystem.Type the client unlocks. Order
+# sets the item ids, so append only.
 #
-# The three numbered chains below are progressive. Everything else is its own named item.
-# They are progressive for pacing rather than correctness. UnlockAbility ignores prerequisites
-# entirely, but Might of the Devout sets your starting weapon level, so VI before I is a power
-# spike out of sequence. The five curse packs stay individual. Each adds three different
-# curses, and "Curse of the Beguiler" reads far better in someone else's multiworld.
+# The three numbered chains are progressive for pacing: the game doesn't enforce tier order, but
+# Might of the Devout VI before I would be a power spike. Everything else is its own item.
 SERMON_ITEM_OFFSET = 400
 
 # (display name, UpgradeSystem.Type, is_woolhaven_dlc)
@@ -148,23 +132,16 @@ PROGRESSIVE_SERMON_CHAINS = {
 def _chain_for(display_name: str):
     """The progressive item a given upgrade belongs to, or None if it stands alone."""
     for prefix, item_name in PROGRESSIVE_SERMON_CHAINS.items():
-        # Guard against a future upgrade whose name merely starts the same way: every real
-        # chain member is "<prefix> <roman numeral>", never the bare prefix plus a word.
+        # Every chain member is "<prefix> <numeral>", so a name that merely starts the same way
+        # isn't caught.
         if display_name == prefix or display_name.startswith(prefix + " "):
             return item_name
     return None
 
 
 def build_sermon_items() -> Dict[str, List[Tuple[str, bool]]]:
-    """Maps sermon AP item name -> ordered [(UpgradeSystem.Type name, is_dlc), ...].
-
-    A single-element list is a standalone upgrade. A longer one is a progressive chain whose
-    Nth copy unlocks the Nth entry. Uniform shape so the client needs only one code path.
-
-    The per-tier DLC flag has to survive into the chain, because Might of the Devout is a
-    base-game chain with a DLC-only final tier. The item belongs in every seed, but it needs
-    6 copies without Woolhaven and 7 with it.
-    """
+    """Sermon item name -> [(UpgradeSystem.Type, is_dlc), ...], where the Nth copy unlocks the
+    Nth entry. The DLC flag is per tier because Might of the Devout's last tier is Woolhaven only."""
     items: Dict[str, List[Tuple[str, bool]]] = {}
     for display_name, internal, dlc in SERMON_UPGRADES:
         item_name = _chain_for(display_name) or display_name
@@ -188,16 +165,9 @@ def sermon_item_counts(include_dlc: bool) -> Dict[str, int]:
     }
 
 
-# The seven weapon families and five curse families. Vanilla hands these out through a hardcoded
-# ladder in DataManager.GetRandomWeaponInPool and GetRandomCurseInPool. The first floor of any
-# run after your first gives you the first one you don't own, so they're already deterministic,
-# unmissable progression.
-#
-# Base types only. The _Poison/_Critical/.../_Legendary variants come from sermon upgrades and
-# the blacksmith. The client lets a variant appear as soon as its family is granted.
-#
-# `display` is the real base-tier in-game name. `internal` is the EquipmentType the client
-# filters on. Weapon ids 110-114 keep the values the old placeholders had, so nothing repoints.
+# The seven weapon families and five curse families. Base types only: a family's variants
+# (_Poison, _Legendary and so on) can appear as soon as the family is granted. `internal` is the
+# EquipmentType the client filters on.
 
 
 class EquipmentData(NamedTuple):
@@ -233,30 +203,18 @@ CURSES = [
     EquipmentData("Death's Sweep", "MegaSlash", offset + 124, category="Curse"),
 ]
 
-# Sword_Ratau is left out on purpose: it's a one-off story unlock from Ratau's death that
-# Interaction_Knucklebones also reads as a flag. Teleport curses are left out because the game
-# grants them through a Woolhaven sermon upgrade (Curses_Teleport) rather than crusade drops.
-#
-# Barrier is discarded content, like Shield. UpgradeSystem.Type.Curses_Barrier and the whole
-# EquipmentType band still exist in the binary, but the curses were cut before release - the
-# wiki lists Sanctuary Raised, Hungering Gate and Divine Barricade under "Curses Discarded".
-# Don't add Curses_Barrier to SERMON_UPGRADES: nothing in the game can grant it.
+# Left out on purpose: Sword_Ratau, a one-off story unlock the knucklebones game also reads as a
+# flag; Teleport curses, which come from a Woolhaven sermon instead; and Barrier, which was cut
+# before release and can't be granted.
 
 
 def poolable_equipment(equipment: List[EquipmentData], include_woolhaven: bool):
     return [e for e in equipment if include_woolhaven or not e.dlc]
 
 
-# The Divine Inspiration tree, meaning the buildings-and-rituals tree opened at the Shrine rather
-# than the Temple sermon tree. 69 upgrades across 5 tiers, all read from a live F4 dump rather
-# than guessed. They're Unity ScriptableObject data and aren't in the decompile at all.
-#
-# Tier access is a count, not a prerequisite chain. UpgradeTreeNode.cs:296 gates a tier on
-# NumUnlockedUpgrades() >= a cumulative threshold, so "have you bought K things" rather than
-# "have you bought these things". That's what makes DI a real sphere source. See rules.py.
-#
-# Order here is tier order, which defines the item ids (DI_ITEM_OFFSET + index) and must stay
-# append-only.
+# The Divine Inspiration tree at the Shrine: 69 upgrades in 5 tiers, read from an F4 dump since
+# they're data, not code. A tier opens on a count of unlocks, not on specific ones
+# (UpgradeTreeNode.cs:296). Order sets the item ids, so append only.
 DI_ITEM_OFFSET = 700
 
 # Cumulative unlocks needed to reach each tier, from the same dump. Tier 1 is free.
@@ -361,17 +319,9 @@ DI_POINT = "Divine Inspiration Point"
 # Curated Divine Inspiration, used by divine_inspiration_mode: curated_checks
 # ---------------------------------------------------------------------------
 #
-# The same 69 upgrades regrouped into 38 items, because one upgrade per item made the block both
-# too long and too granular: a real 4-player seed spent two minutes clicking twenty ability points
-# into the tree, and a full evening reached only 22 of the 69 checks.
-#
-# A building and all of its tiers are one item, so "Missionary Network" is one check's worth
-# instead of three. The two exceptions are below. They're multipliers on Devotion, which is what
-# fills the meter this whole block counts, so bundling either would let one item triple the
-# throughput of everything else.
-#
-# Everything here is additive. the DIVINE_INSPIRATION table above and its ids are untouched, and
-# the other four modes behave exactly as before.
+# The same 69 upgrades regrouped into 38 items, since one per item was too long a grind. A
+# building and its tiers are one item, except the two below that multiply Devotion, which would
+# speed up the whole block if bundled.
 
 DI_FREE_UPGRADES: Tuple[str, ...] = (
     "Building_Temple",
@@ -380,21 +330,21 @@ DI_FREE_UPGRADES: Tuple[str, ...] = (
     "Building_Beds",
     "Building_BodyPit",
 )
-"""Granted on connect, with no item and no check.
+"""Granted on connect, with no item and no check: tier 1 minus the cosmetic Tailor. A fresh save
+can't build a bed, a farm plot or the Temple without them."""
 
-Tier 1 minus the Tailor, which is cosmetic and so becomes an ordinary item. Without these a fresh
-save can't unlock a bed, a farm plot or the Temple, and the cult simply cannot function. They also
-carry the player past the tier-2 threshold of 4 unlocks, which is intended.
-"""
+
+DECORATION_UPGRADES: Tuple[str, ...] = ("Building_Decorations1", "Building_Decorations2")
+"""The two Divine Inspiration techs that gate decorations, fifteen of them. The rest unlock
+through shops, so the client handles those itself. A seed that hands decorations out takes these
+two out of the pool, or the player would receive an unlock they already hold."""
 
 
 class DivineInspirationGroup(NamedTuple):
     """Several DI upgrades granted together as one item, used by curated_checks."""
     display: str
     upgrades: Tuple[str, ...]
-    # Progression only when a rule in rules.py names the item, and useful otherwise. Kept here
-    # rather than as an `if display == ...` at the item_table, so retiering a family can't leave
-    # the classification behind.
+    # Progression only when a rule names the item, kept here so it moves with the family.
     classification: ItemClassification = ItemClassification.useful
     # Forced into sphere 1 by create_items. See the local_early_items call there for why.
     early: bool = False
@@ -404,18 +354,15 @@ class DivineInspirationGroup(NamedTuple):
         return ap_item_name("DivineInspiration", self.display)
 
 
-# Shrine buffer 50 -> 70 -> 90 -> 175 Devotion, and 4 -> 6 -> 8 -> 10 followers praying at once.
-# Named by the depth rules in rules.py, so its item must stay `progression`. The fill's state
-# sweep ignores items that aren't.
+# Shrine buffer 50 -> 70 -> 90 -> 175 Devotion, and 4 -> 10 followers praying. A rule names it,
+# so it has to be progression.
 DI_PROGRESSIVE_CULT = DivineInspirationGroup(
     "Progressive Cult", ("Building_Temple2", "Temple_III", "Temple_IV"),
     classification=ItemClassification.progression)
 
 DI_CURATED_PROGRESSIVE: Tuple[DivineInspirationGroup, ...] = (
     DI_PROGRESSIVE_CULT,
-    # Pray speed, then halved Shrine fuel at the third tier. Structures_Shrine returns 1.2 for
-    # Flame and 1.4 for FlameII, but tests Flame first, so the 1.4 branch is unreachable as
-    # shipped; FlameIII is not a speed tier at all, it halves MaxFuel.
+    # Pray speed, then halved Shrine fuel at the third tier.
     DivineInspirationGroup(
         "Progressive Shrine Flame", ("Shrine_Flame", "Shrine_FlameII", "Shrine_FlameIII")),
 )
@@ -451,12 +398,8 @@ DI_CURATED_BUNDLES: Tuple[DivineInspirationGroup, ...] = (
     DivineInspirationGroup("Totems", ("Building_HarvestTotem", "Building_HarvestTotem2")),
     DivineInspirationGroup("Crop Defence", ("Building_AdvancedFarming", "Building_Scarecrow2")),
 )
-"""One item, every upgrade in it at once.
-
-The names are new rather than reused because nine of them already name a single upgrade in
-DIVINE_INSPIRATION and would collide in item_table. Those nine are Missionary, Shelter, Refinery,
-Tabernacle, Healing Bay, Drinkhouse, Demonic Summoning Circle, Harvest Totem and Scarecrow.
-"""
+"""One item, every upgrade in it at once. New names, since reusing a single upgrade's name
+(Missionary, Refinery...) would collide in item_table."""
 
 
 DI_CURATED_SINGLES: Tuple[str, ...] = (
@@ -477,11 +420,8 @@ DI_CURATED_SINGLES: Tuple[str, ...] = (
     "Leader Tent",
     "Nursery",
 )
-"""Upgrades with no tiers and no natural partner.
-
-Display names from DIVINE_INSPIRATION, deliberately: these reuse that table's existing item ids
-rather than minting new ones, so only the grouped items above need id space.
-"""
+"""Upgrades with no tiers and no natural partner. They reuse DIVINE_INSPIRATION's items and
+ids."""
 
 DI_INTERNAL_BY_DISPLAY: Dict[str, str] = {u.display: u.internal for u in DIVINE_INSPIRATION}
 
@@ -522,8 +462,19 @@ DI_CURATED_ITEM_NAMES: Tuple[str, ...] = tuple(
     + [ap_item_name("DivineInspiration", display) for display in DI_CURATED_SINGLES]
 )
 
-# The whole point of the regrouping is that it is still the same 69 upgrades. A typo in an internal
-# name above would otherwise surface as an upgrade that silently never unlocks, in game, hours in.
+# Found by its contents rather than its name, so renaming the bundle can't break the decorations
+# option.
+_DI_DECORATION_BUNDLES = [
+    g for g in DI_CURATED_BUNDLES if set(g.upgrades) == set(DECORATION_UPGRADES)
+]
+assert len(_DI_DECORATION_BUNDLES) == 1, (
+    "expected exactly one curated Divine Inspiration bundle to carry the decoration techs, "
+    f"found {len(_DI_DECORATION_BUNDLES)}")
+DI_DECORATION_BUNDLE_ITEM: str = _DI_DECORATION_BUNDLES[0].item_name
+
+
+# The regrouping must still cover exactly the 69 upgrades, or a typo would leave one that never
+# unlocks.
 _DI_CURATED_COVERAGE: List[str] = (
     list(DI_FREE_UPGRADES)
     + [name for g in DI_CURATED_GROUPS for name in g.upgrades]
@@ -535,24 +486,12 @@ assert set(_DI_CURATED_COVERAGE) == {u.internal for u in DIVINE_INSPIRATION}, (
     "the curated Divine Inspiration tables do not cover exactly the 69 upgrades")
 
 
-# A curated set of buildings whose first construction sends a check. Not every buildable -
-# StructuresData.AllStructures has 332 entries, ~85 of them real base-game buildings, which would
-# nearly double a seed.
+# 25 buildings whose first construction sends a check, out of ~85. `tier` is the tier of the
+# Divine Inspiration upgrade that unlocks it, which the depth bands in rules.py read.
 #
-# `internal` is the StructureBrain.TYPES name the client reads off Data.ToBuildType. `tier` is the
-# tier of the Divine Inspiration upgrade that unlocks it (from the F4 coupling dump), and exists
-# so the depth bands in rules.py mean something: a tier-1 building is available from the
-# start, and Kitchen isn't.
-#
-# Every entry must be free of external-system prerequisites. Ten DI upgrades sit behind
-# PleasureSystem, TailorSystem or DiscipleSystem. Those are Drinkhouse, Mating Tent, Nursery,
-# Drum Circle, Tailor, both Disciple shrines and the Re-Indoctrination Stone. PleasureSystem
-# comes from a doctrine branch, so a player who picks Work or Faith can never build those, and
-# a check on one would be dead for the whole seed. Leader Tent is fine despite needing
-# System_PlayerTent, which GameManager.cs:171 grants unconditionally outside Survival mode.
-#
-# Order defines nothing but the depth bands. Keep it append-only anyway, because location ids
-# come from enumeration order.
+# Nothing here may need a doctrine-gated system (Drinkhouse, Mating Tent, Tailor and the like),
+# since a player who picks the other doctrine could never build it. Leader Tent is fine: its
+# System_PlayerTent is granted outside Survival mode. Order sets the location ids, so append only.
 
 
 class BuildingData(NamedTuple):
@@ -563,6 +502,11 @@ class BuildingData(NamedTuple):
     # The UpgradeSystem.Type that StructuresData.GetUnlocked checks before the structure can be
     # placed. Not always the same name as the building: Compost Bin is Followers_Compost.
     upgrade: str
+    # The region whose grass drops a material in its cost (StructuresData.GetCost), or "" when
+    # everything it costs can be found anywhere.
+    material_region: str = ""
+    # Costs refined logs, stone or gold, which the base game only makes at a Refinery.
+    needs_refinery: bool = False
 
 
 BUILDINGS = [
@@ -584,26 +528,36 @@ BUILDINGS = [
     BuildingData("Stone Mine", "BLOODSTONE_MINE", 2, "Economy_Mine"),
     BuildingData("Demonic Summoning Circle", "DEMON_SUMMONER", 2, "Building_DemonSummoner"),
     # Tier 3
-    BuildingData("Confession Booth", "CONFESSION_BOOTH", 3, "Building_ConfessionBooth"),
+    BuildingData("Confession Booth", "CONFESSION_BOOTH", 3, "Building_ConfessionBooth",
+                 needs_refinery=True),
     BuildingData("Refinery", "REFINERY", 3, "Economy_Refinery"),
-    BuildingData("Healing Bay", "HEALING_BAY", 3, "Building_HealingBay"),
-    BuildingData("Outhouse", "OUTHOUSE", 3, "Building_Outhouse"),
-    BuildingData("Janitor Station", "JANITOR_STATION", 3, "Building_JanitorStation"),
-    BuildingData("Fertiliser Silo", "SILO_FERTILISER", 3, "Building_SiloFertiliser"),
-    BuildingData("Harvest Totem", "HARVEST_TOTEM", 3, "Building_HarvestTotem"),
+    # 10 Camellia, which only grows in Darkwood.
+    BuildingData("Healing Bay", "HEALING_BAY", 3, "Building_HealingBay", "Darkwood",
+                 needs_refinery=True),
+    BuildingData("Outhouse", "OUTHOUSE", 3, "Building_Outhouse",
+                 needs_refinery=True),
+    BuildingData("Janitor Station", "JANITOR_STATION", 3, "Building_JanitorStation",
+                 needs_refinery=True),
+    BuildingData("Fertiliser Silo", "SILO_FERTILISER", 3, "Building_SiloFertiliser",
+                 needs_refinery=True),
+    BuildingData("Harvest Totem", "HARVEST_TOTEM", 3, "Building_HarvestTotem",
+                 needs_refinery=True),
     # Tier 4
     # The structure is the "Compost Bin". "Compost" is the upgrade that unlocks it.
-    BuildingData("Compost Bin", "COMPOST_BIN", 4, "Followers_Compost"),
-    BuildingData("Shared Shelter", "SHARED_HOUSE", 4, "Building_Shared_House"),
+    # 10 Spider Silk, which only Silk Cradle has in the base game.
+    BuildingData("Compost Bin", "COMPOST_BIN", 4, "Followers_Compost", "Silk Cradle",
+                 needs_refinery=True),
+    BuildingData("Shared Shelter", "SHARED_HOUSE", 4, "Building_Shared_House",
+                 needs_refinery=True),
     BuildingData("Morgue", "MORGUE_1", 4, "Building_Morgue_1"),
     # Tier 5
-    BuildingData("Kitchen", "KITCHEN", 5, "Building_Kitchen"),
-    BuildingData("Leader Tent", "LEADER_TENT", 5, "Building_LeaderTent"),
+    BuildingData("Kitchen", "KITCHEN", 5, "Building_Kitchen",
+                 needs_refinery=True),
+    # 10 Spider Silk, like the Compost Bin.
+    BuildingData("Leader Tent", "LEADER_TENT", 5, "Building_LeaderTent", "Silk Cradle"),
 ]
 
-# Broom levels. Sweeping raises DataManager.ChoreXPLevel, which is monotonic and save-persisted,
-# the same shape as the sermon and Divine Inspiration counters, so the Nth level is the Nth
-# check. Ten levels, costing 3/5/10/20/30/50/75/100/150/200 chore XP (DataManager.TargetChoreXP).
+# Broom levels from sweeping. The Nth level is the Nth check. The table has ten, for stable ids.
 BROOM_LEVEL_COUNT = 10
 
 # The game stops raising ChoreXPLevel at 9 (PlayerChoreXPBarController.cs:140), so level 10 can
@@ -611,15 +565,9 @@ BROOM_LEVEL_COUNT = 10
 BROOM_REACHABLE_LEVELS = 9
 
 
-# Every tarot card the game has (DataManager.AllTrinkets, 85 of them), whether or not a seed
-# can use it. The flags decide that, not membership of this list.
-#
-# Display names are the real in-game ones, taken from the F4 name dump rather than guessed:
-# they are nothing like the enum names ("The Burning Dead" is Skull, "True Sight" is
-# EyeOfWeakness), and every guess at them has been wrong. The second element is the
-# TarotCards.Card enum name the C# client passes to TarotCards.UnlockTrinket().
-#
-# Order defines the item ids (TAROT_ITEM_OFFSET + index), so this list must stay append-only.
+# Every tarot card the game has, 85 of them, with its real in-game name from an F4 dump and its
+# TarotCards.Card enum name. The flags decide which a seed uses. Order sets the ids, so append
+# only.
 TAROT_ITEM_OFFSET = 600
 
 
@@ -631,11 +579,8 @@ class TarotCardData(NamedTuple):
     dlc: bool = False
     # Co-op only. In AllTrinkets, but meaningless in a solo seed, so never pooled.
     coop: bool = False
-    # Unlocked from the start of a vanilla run, and unlockable only that way.
-    # GameManager.Awake seeds them straight into PlayerFoundTrinkets and nothing in the game ever
-    # routes one through UnlockTrinket. Taking one away is therefore permanent, so these are left
-    # out of the managed pool entirely rather than becoming a location nobody can check. See
-    # CultOfTheLambWorld.pick_tarot_cards for the full reasoning.
+    # Held from the start, and nothing in the game can unlock one again, so these stay out of
+    # the managed pool. See pick_tarot_cards.
     default: bool = False
     # Only obtainable after the vanilla final boss. See POSTGAME_TAROT_CARDS.
     postgame: bool = False
@@ -739,9 +684,7 @@ TAROT_CARDS = [
 # Cards you can only get after beating the vanilla final boss. That means the Mystic Cellar,
 # which opens afterwards, and the corrupted set from the Goat Statue.
 #
-# Excluded from seeds whose goal doesn't reach the post-game (see goal_reaches_postgame): with a
-# Bishops or Witnesses goal these sit past the win condition, and an unreachable location fails
-# generation outright under Full accessibility.
+# Left out of seeds whose goal ends before then, since an unreachable location fails generation.
 POSTGAME_TAROT_CARDS = {
     # Mystic Cellar
     "AdventureMapFreedom", "Recycle", "StrikeBack", "SurpriseAttack", "BossHeal",
@@ -752,13 +695,8 @@ POSTGAME_TAROT_CARDS = {
     "CorruptedPoisonCoins", "CorruptedRelicCharge", "CorruptedGoopyTrail",
 }
 
-# Cards earned through content locked to a single crusade region. Their checks live in that
-# region rather than in Cult, which makes them real logic instead of an approximated depth
-# band. The player cannot get them without that region open.
-#
-# The knucklebones cards all follow one shape: you meet the opponent during a crusade in that
-# region, after which they move to Ratau's house and you play them there. Meeting them is the
-# gate, so the region is what matters, not where the game is finally played.
+# Cards earned through one region's content, so their checks sit in that region. Knucklebones
+# opponents are met in their region before they move to Ratau's, so meeting them is the gate.
 REGION_TAROT_CARDS = {
     # Beat Flinky at knucklebones. Flinky is met in Anura.
     "PoisonImmune": "Anura",
@@ -766,20 +704,16 @@ REGION_TAROT_CARDS = {
     "BlackSoulAutoRecharge": "Silk Cradle",
     # Another knucklebones opponent, met in Anchordeep.
     "BlackSoulOnDamage": "Anchordeep",
-    # Buy followers from Helob three times during crusades. Helob is met in Silk Cradle.
-    # Matches spiderShop.cs:173, which gates on followerShopUses > 3.
+    # Buy followers from Helob four times during crusades (spiderShop.cs:173 needs uses > 3).
+    # Helob is met in Silk Cradle.
     "Arrows": "Silk Cradle",
     # From the fisherman, who lives in Pilgrim's Passage, Darkwood's hub. Reaching him is the
     # whole condition. No Fishing Rod needed.
     "NeptunesCurse": "Darkwood",
 }
 
-# How hard a Cult-resident card is to earn, lowest first. Drives the depth bands in rules.py:
-# without it the bands key off the game's internal enum order, which has nothing to do with
-# difficulty, and a hard card can end up advertising sphere-1 reachability.
-#
-# Cards not listed sit in the middle. Region-tied and post-game cards aren't here, because they
-# have real logic instead.
+# How hard a Cult card is to earn, lowest first, for the depth bands. Unlisted cards sit in the
+# middle.
 TAROT_TIERS = {
     "Hearts2": 0,
     "Potion": 0,
@@ -806,45 +740,38 @@ def tarot_tier(card: TarotCardData) -> int:
 
 item_table: Dict[str, ItemData] = {
     PROGRESSIVE_REGION_ACCESS: ItemData(offset + 1, ItemClassification.progression, "Region"),
+    **{
+        name: ItemData(offset + 2 + i, ItemClassification.progression, "Region")
+        for i, name in enumerate(DOMAIN_ITEMS)
+    },
 
-    # Useful-but-not-required unlocks. "Doctrine Unlock"/"Structure Unlock" are still
-    # generic placeholders (see the naming note at the top of this file). Weapons, Tarot and
-    # Relics are real names.
+    # Placeholders no seed uses. Their ids stay taken.
     "Doctrine Unlock": ItemData(offset + 100, ItemClassification.useful, "Doctrine"),
     "Structure Unlock": ItemData(offset + 101, ItemClassification.useful, "Structure"),
 
-    # Relics (single-carry combat items from the free Relics of the Old Faith update).
+    # Relics, also unused so far.
     ap_item_name("Relic", "Beads of the Anchorite"):
         ItemData(offset + 130, ItemClassification.useful, "Relic"),
     ap_item_name("Relic", "Clauneck's Mirror"):
         ItemData(offset + 131, ItemClassification.useful, "Relic"),
 
-    # Filler. Roughly half of a seed's items, so these are the ones a player sees most. That is
-    # why they're themed bundles of several resources rather than one small pile each. The
-    # single-resource versions read as "here is more of a thing you already have" by hour two.
-    #
-    # Ids 200-205 are retired rather than reused: they belonged to the six single-resource items
-    # these replace (Gold Tithe, Fervour, Bundle of Lumber, Pile of Stone, Basket of Berries,
-    # Bag of Bones). Two of those names also lied, because Gold Tithe granted raw ore and
-    # Fervour granted coins. The bundles fix that by grouping each resource with what it's
-    # used for.
+    # Filler. Ids 200-205 belonged to older single-resource items and stay retired.
     "Follower Level Up": ItemData(offset + 206, ItemClassification.filler, "Filler"),
     "Construction Bundle": ItemData(offset + 207, ItemClassification.filler, "Filler"),
     "Larder Bundle": ItemData(offset + 208, ItemClassification.filler, "Filler"),
     "Ritual Bundle": ItemData(offset + 209, ItemClassification.filler, "Filler"),
     "Artisan Bundle": ItemData(offset + 210, ItemClassification.filler, "Filler"),
     "Treasury Bundle": ItemData(offset + 211, ItemClassification.filler, "Filler"),
+    "Darkwood Bundle": ItemData(offset + 212, ItemClassification.filler, "Filler"),
+    "Anura Bundle": ItemData(offset + 213, ItemClassification.filler, "Filler"),
+    "Anchordeep Bundle": ItemData(offset + 214, ItemClassification.filler, "Filler"),
+    "Silk Cradle Bundle": ItemData(offset + 215, ItemClassification.filler, "Filler"),
 
     # Trap.
     "Dissent Trap": ItemData(offset + 300, ItemClassification.trap, "Trap"),
 }
 
-# Sermon upgrades are 'useful' rather than 'progression'. Nothing in rules.py requires them, and
-# an item should only be progression if some rule actually references it. Over-marking bloats the
-# progression pool and constrains fill for no benefit.
-#
-# Ids follow SERMON_ITEM_UPGRADES' insertion order, which follows SERMON_UPGRADES' tier
-# order, so this stays stable as long as that list is only appended to.
+# Sermons are useful, not progression, since no rule names them. Ids follow SERMON_UPGRADES.
 item_table.update({
     sermon_item_name(name): ItemData(
         offset + SERMON_ITEM_OFFSET + i,
@@ -855,34 +782,24 @@ item_table.update({
     for i, (name, tiers) in enumerate(SERMON_ITEM_UPGRADES.items())
 })
 
-# Every card gets an id, including the co-op ones no seed pools. An id costs nothing, and handing
-# them out later shouldn't repoint the ids of the cards around them.
-#
-# They are 'useful' rather than 'progression'. Nothing in rules.py requires a tarot card, and an
-# item
-# should only be progression if some rule actually references it.
+# Every card gets an id, co-op ones included, so pooling one later moves nothing. Useful, not
+# progression, since no rule names a card. Woolhaven's are filler: their checks are all excluded,
+# and there has to be one filler item per excluded check or generation fails.
 item_table.update({
     card.item_name: ItemData(
         offset + TAROT_ITEM_OFFSET + i,
-        ItemClassification.useful,
+        ItemClassification.filler if card.dlc else ItemClassification.useful,
         "Tarot",
         card.dlc,
     )
     for i, card in enumerate(TAROT_CARDS)
 })
 
-# The cards a seed can actually hand out. Co-op cards never qualify. Woolhaven ones only qualify
-# with the DLC option on, because the client can't grant content the player doesn't own.
 def poolable_tarot_cards(
     include_woolhaven: bool, include_postgame: bool = False
 ) -> List[TarotCardData]:
-    """Cards this seed can manage.
-
-    Post-game cards are dropped rather than gated: with a Bishops or Witnesses goal their
-    checks sit past the win condition, and a location the player can't reach fails generation
-    outright. Dropping them hands those cards back to the game entirely, the same way co-op
-    cards are handled.
-    """
+    """Cards this seed can manage. Never co-op cards, Woolhaven ones only with the DLC on, and
+    post-game ones only when the goal gets that far."""
     return [
         c for c in TAROT_CARDS
         if not c.coop
@@ -891,11 +808,8 @@ def poolable_tarot_cards(
     ]
 
 
-# Weapons and curses are 'progression', unlike the sermon and tarot items. That isn't a
-# judgement about power. It's that rules.py references them. "Weapon - Apostate's
-# Cleaver" cannot be checked until Archipelago grants the Axe, because until then the client
-# won't let a podium offer one. An item only earns this classification when a rule names it,
-# and these are the first in this world that do.
+# Weapons and curses are progression because a rule names them: "Weapon - Apostate's Cleaver"
+# can't be checked until the Axe is granted.
 item_table.update({
     e.item_name: ItemData(e.code, ItemClassification.progression, "Weapon", e.dlc)
     for e in WEAPONS
@@ -906,13 +820,8 @@ item_table.update({
 })
 
 
-# Divine Inspiration. These are 'useful' rather than 'progression'. The checks fire when the
-# player fills the Devotion meter, which these items don't affect, so no rule in rules.py
-# references them. They are real power, since they're what lets you buy anything in the tree, but
-# this world's bar for 'progression' is that a rule names the item, and none does.
-#
-# The point item is the checks_and_points equivalent, one name with many copies. It gets an id of
-# its own so the two modes never share an item.
+# Divine Inspiration techs are useful, not progression, since no rule names them. The point item
+# for checks_and_points gets its own id.
 item_table.update({
     u.item_name: ItemData(offset + DI_ITEM_OFFSET + i, ItemClassification.useful,
                           "DivineInspiration")
@@ -924,16 +833,23 @@ item_table[DI_POINT] = ItemData(
     "DivineInspirationPoint",
 )
 
-# The curated block's grouped items. Its singles reuse the ids just assigned above, so only these
-# need new ones, at their own offset, since the block above is append-only and must not shift.
-#
-# Progressive Cult is the one progression item in the whole tree: rules.py gates the deeper checks
-# on it, and an item named by a rule has to be progression or the fill's state sweep won't collect
-# it, which would quietly turn those rules into "never reachable".
+# The curated block's grouped items, at their own offset. Its singles reuse the ids above.
 item_table.update({
     g.item_name: ItemData(
         offset + DI_CURATED_ITEM_OFFSET + i, g.classification, "DivineInspiration")
     for i, g in enumerate(DI_CURATED_GROUPS)
+})
+
+# Cosmetics the client grants outright. Filler, since nothing in logic asks for a form.
+item_table.update({
+    c.form_item_name: ItemData(offset + FORM_ITEM_OFFSET + i, ItemClassification.filler,
+                               "FollowerForm")
+    for i, c in enumerate(FORM_ITEMS)
+})
+item_table.update({
+    c.decoration_item_name: ItemData(offset + DECORATION_ITEM_OFFSET + i,
+                                     ItemClassification.filler, "Decoration")
+    for i, c in enumerate(DECORATION_ITEMS)
 })
 
 # The items forced into sphere 1, and the family the deeper checks gate on. Both are derived from
@@ -944,10 +860,8 @@ DI_EARLY_ITEM_NAMES: Tuple[str, ...] = tuple(
 # `progression` for any unrelated reason would otherwise silently repoint the gate in rules.py.
 DI_GATE_ITEM = DI_PROGRESSIVE_CULT
 
-# Three real checks, replacing one that compared a dict's length to its own key set and so could
-# never fail. A duplicate name silently overwrites an earlier entry, losing an item and leaving
-# its id unused. A duplicate code gives two names the same id, so the client applies the wrong
-# item. An id that runs past the location range collides with a location.
+# A duplicate id would make the client apply the wrong item, and an id past location_offset
+# would collide with a location.
 _codes = [data.code for data in item_table.values() if data.code is not None]
 _duplicate_codes = {code for code, count in Counter(_codes).items() if count > 1}
 assert not _duplicate_codes, (
@@ -959,15 +873,15 @@ assert max(_codes) < location_offset, (
     f"{location_offset} - the two would collide")
 
 
-# Catches the duplicate name case, which the id checks above can't see: each block is built by a
-# dict comprehension over a source list, so two rows with the same display name collapse into one
-# entry before anything downstream could notice. Comparing what landed against what the source
-# lists hold is the cheapest thing that still fails when that happens.
+# Two rows with the same name collapse into one entry silently, so each block's count is checked
+# against its source list.
 _expected_counts = {
     "Tarot": len(TAROT_CARDS),
     "Weapon": len(WEAPONS),
     "Curse": len(CURSES),
     "DivineInspiration": len(DIVINE_INSPIRATION) + len(DI_CURATED_GROUPS),
+    "FollowerForm": len(FORM_ITEMS),
+    "Decoration": len(DECORATION_ITEMS),
 }
 for _category, _expected in _expected_counts.items():
     _actual = sum(1 for data in item_table.values() if data.category == _category)
@@ -975,13 +889,7 @@ for _category, _expected in _expected_counts.items():
         f"{_category} has {_actual} items but its source list holds {_expected} - two rows share "
         f"a display name, so one silently overwrote the other")
 
-# Sermons can't use the count check above: SERMON_ITEM_UPGRADES is itself keyed by item name, so a
-# duplicate has already collapsed by the time its length is read, and comparing it to the table
-# would compare a collapsed number against itself.
-#
-# Checking the raw source rows instead. Their display names are distinct even within a progressive
-# chain ("Might of the Devout I", "II"), because _chain_for maps them onto a shared item name
-# afterwards, so a duplicate here is a mistake.
+# Sermons collapse into chains by design, so their raw rows are checked for duplicates instead.
 _sermon_displays = [display for display, _, _ in SERMON_UPGRADES]
 assert len(_sermon_displays) == len(set(_sermon_displays)), (
     "two sermon rows share a display name, so one silently overwrote the other")
@@ -990,19 +898,18 @@ assert len(_sermon_displays) == len(set(_sermon_displays)), (
 filler_table = [name for name, data in item_table.items() if data.category == "Filler"]
 trap_table = [name for name, data in item_table.items() if data.category == "Trap"]
 
-# Relative frequency in the filler pool. Filler is roughly half of a seed's items right now,
-# so an even split would make the common case feel repetitive. Resources are the
-# bulk, with Follower Level Up rarer because it compounds (each level permanently raises
-# that Follower's sermon-point contribution, so it accelerates every later sermon).
-#
-# Any Filler-category item missing from this dict falls back to weight 1 rather than being
-# dropped, so adding an item and forgetting to weight it can't silently remove it from seeds.
+# How often each filler item is picked. Follower Level Up is rarer because it speeds up every
+# later sermon. A filler item missing here gets weight 1 rather than vanishing.
 item_pool_weights: Dict[str, int] = {
     "Construction Bundle": 10,
     "Larder Bundle": 8,
     "Ritual Bundle": 8,
     "Artisan Bundle": 6,
     "Treasury Bundle": 6,
+    "Darkwood Bundle": 4,
+    "Anura Bundle": 4,
+    "Anchordeep Bundle": 4,
+    "Silk Cradle Bundle": 4,
     "Follower Level Up": 4,
 }
 

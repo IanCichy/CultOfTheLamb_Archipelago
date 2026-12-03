@@ -74,7 +74,7 @@ game.
 > anything you are owed, and all of that gets written into the loaded save, so there has to be
 > one.
 
-   - Open the pause menu and click **Archipelago**, which opens a new dialogue box. Fill in your server (e.g. `archipelago.gg:38281`), slot name (the name from your `.yaml` file) and
+   - Open the pause menu and click **Archipelago**, which opens a new dialogue box. Fill in your server (e.g. `archipelago.gg`) and port (e.g. `38281`) in their own boxes, slot name (the name from your `.yaml` file) and
    password (leave blank if none). Click **Connect**.
       - The Archipelago dialogue box will tell you it's connected to a server
       - The main menu has the same panel, so you can type your details in early. Connecting still needs a save loaded
@@ -96,8 +96,9 @@ game.
 - Divine Inspiration randomized with multiple options
 - Checks for every Bishop, miniboss and Witness
 - Toggleable checks: follower recruitment, snail shrine, tarot shop, construction, sweeping
+- Follower forms and decorations
 - Multiple goal options (Bishops, Witnesses, or Narinder)
-- Woolhaven DLC support: its sermon upgrades, Battler's Bludgeon, its curses, and 19 tarot cards on a goal that needs all four Bishops (only enable `include_woolhaven` in your YAML if you actually own it)
+- Woolhaven DLC support: No victory conditions yet, only tarot, weapons, curses and other bits of content. Only enable `include_woolhaven` in your YAML if you actually own it
 - Resource bundle filler items
 - One trap so far
 - Death Link, with a cooldown and an optional cult Faith penalty
