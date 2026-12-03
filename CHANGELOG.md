@@ -26,8 +26,8 @@
 - Four new filler bundles with one per region: Darkwood (Camellia, Grass), Anura (Menticide
   Mushroom, Pumpkin), Anchordeep (Crystal Shard, Salmon) and Silk Cradle (Spider Silk,
   Beetroot).
-- Notifications are coloured by what they carry: progression, useful, filler and trap items,
-  checks you send, and info messages each have their own colour.
+- Notifications are colored by what they carry: progression, useful, filler and trap items,
+  checks you send, and info messages each have their own color.
 - A received bundle's popup now lists what was in it ("+25 Logs, +25 Stone").
 - The Archipelago panel works with a controller.
 
