@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 namespace Archipelago.CultOfTheLamb.UI;
 
 /// <summary>
-/// Shared behaviour for the mod's IMGUI windows.
+/// Shared behavior for the mod's IMGUI windows.
 /// </summary>
 /// <remarks>
 /// Covers open/close, the design-height scale, freezing the player while a window is up, and

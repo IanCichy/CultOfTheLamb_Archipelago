@@ -52,7 +52,7 @@ Cult of the Lamb:
   # unchanged:    vanilla, every quest offered
   # thin_trickle: keep rituals, crusade collections and the follower story chains; drop the rest
   # story_only:   story chains and nothing else
-  # none:         no follower quests at all (harshest on follower levelling)
+  # none:         no follower quests at all (harshest on follower leveling)
   vanilla_follower_quests: thin_trickle
 
   # ---------------------------------------------------------------------------

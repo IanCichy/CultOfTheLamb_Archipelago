@@ -21,7 +21,7 @@ internal static class SermonTreeViewerPatch
             return true;
         }
 
-        // The same guards the base class uses. Cancelling mid-fade would call Hide before the show
+        // The same guards the base class uses. Canceling mid-fade would call Hide before the show
         // coroutine finishes and leave the menu up with navigation still locked.
         if (__instance.IsShowing || __instance.IsHiding)
         {

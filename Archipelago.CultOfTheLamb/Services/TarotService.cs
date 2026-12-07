@@ -149,7 +149,7 @@ internal class TarotService : IService
         }
     }
 
-    // AP item name -> card. Cards whose enum name this build doesn't recognise are dropped
+    // AP item name -> card. Cards whose enum name this build doesn't recognize are dropped
     // with a warning
     internal static Dictionary<string, TarotCards.Card> ParseCards(
         IReadOnlyDictionary<string, object> slotData)

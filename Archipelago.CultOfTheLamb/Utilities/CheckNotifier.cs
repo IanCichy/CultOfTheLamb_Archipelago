@@ -34,13 +34,13 @@ internal static class CheckNotifier
         if (checkIds.Count == 1)
         {
             // Green means a send, and no item type is green, so it never reads as a receive. The
-            // item name inside still carries its own type colour.
+            // item name inside still carries its own type color.
             ApNotification.Show(
                 Describe(session, checkIds[0]), NotificationBase.Flair.Positive, ApColors.Sent);
             return;
         }
 
-        // The info colour for a batch, matching the catch-up and warning slot. A burst of
+        // The info color for a batch, matching the catch-up and warning slot. A burst of
         // checks is almost always a reconnect catching up rather than something you just did.
         ApNotification.Show($"Sent {checkIds.Count} checks",
             NotificationBase.Flair.Positive, ApColors.Info);

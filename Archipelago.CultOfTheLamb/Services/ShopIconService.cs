@@ -47,7 +47,7 @@ internal class ShopIconService : IService
 
     // Shown until the scout lands, and only until then. Once we know what a slot holds, the
     // item's own name is the card's name. Doubles as the loading state, which is why it reads
-    // like flavour rather than like an error.
+    // like flavor rather than like an error.
     private const string PendingTitle = "The Multiworld's Binding";
     private const string PendingLore = "Weakness begs exploitation.";
 
@@ -61,7 +61,7 @@ internal class ShopIconService : IService
 
     public void Register()
     {
-        ShopSlotDisplayPatch.OnShopInitialised += HandleShopInitialised;
+        ShopSlotDisplayPatch.OnShopInitialized += HandleShopInitialized;
         ShopSlotDisplayPatch.OnLabelBuilt += HandleLabelBuilt;
         ShopSlotDisplayPatch.OnTarotDisplayBuilt += HandleTarotDisplayBuilt;
         ShopSlotDisplayPatch.SlotIsSpent = SlotIsSpent;
@@ -76,7 +76,7 @@ internal class ShopIconService : IService
 
     public void Unregister()
     {
-        ShopSlotDisplayPatch.OnShopInitialised -= HandleShopInitialised;
+        ShopSlotDisplayPatch.OnShopInitialized -= HandleShopInitialized;
         ShopSlotDisplayPatch.OnLabelBuilt -= HandleLabelBuilt;
         ShopSlotDisplayPatch.OnTarotDisplayBuilt -= HandleTarotDisplayBuilt;
         ShopSlotDisplayPatch.SlotIsSpent = null;
@@ -130,7 +130,7 @@ internal class ShopIconService : IService
         pending.Add(new PendingShop { Manager = manager });
     }
 
-    private void HandleShopInitialised(shopKeeperManager manager)
+    private void HandleShopInitialized(shopKeeperManager manager)
     {
         Enqueue(manager);
     }
@@ -316,7 +316,7 @@ internal class ShopIconService : IService
     // Names the Archipelago item rather than the tarot card. Replacing rather than appending,
     // because the slot is a location and what buying it produces is whatever the multiworld put
     // there. Rebuilt through the game's own format string and cost formatter so it stays
-    // localised. Runs from the Label getter, which the game polls, so it stays cheap
+    // localized. Runs from the Label getter, which the game polls, so it stays cheap
     private void HandleLabelBuilt(Interaction_BuyItem buyItem)
     {
         if (buyItem == null)
@@ -340,7 +340,7 @@ internal class ShopIconService : IService
     // what buying the slot does anymore.
     //
     // This panel is where the check's details go, since it has room and it's what you read before
-    // buying. The item takes the card name spot, who it's for goes in the flavour line, and the
+    // buying. The item takes the card name spot, who it's for goes in the flavor line, and the
     // location goes in the body
     private void HandleTarotDisplayBuilt(UITarotDisplay display, TarotCards.Card card)
     {

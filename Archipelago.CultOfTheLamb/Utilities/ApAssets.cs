@@ -22,7 +22,7 @@ internal static class ApAssets
     private const string CardResourceName = "Archipelago.CultOfTheLamb.Assets.APTarotCard.png";
     private const string IconResourceName = "Archipelago.CultOfTheLamb.Assets.ap_icon.png";
 
-    // Memoised by resource name, failures included. A null entry means "already tried, and it
+    // Memoized by resource name, failures included. A null entry means "already tried, and it
     // isn't there", so a bad resource name costs one trip through the manifest stream rather
     // than one per call.
     private static readonly Dictionary<string, Texture2D> textures = new();
@@ -33,7 +33,7 @@ internal static class ApAssets
     // did. Keyed on hundredths of a world unit, finer than any visible difference.
     private static readonly Dictionary<string, Sprite> cardSprites = new();
 
-    // Fitted inside the given bounds keeping aspect ratio, with a pivot chosen so its centre
+    // Fitted inside the given bounds keeping aspect ratio, with a pivot chosen so its center
     // lands on the original's. A naive centred pivot inherits the original's anchor point,
     // which for base-anchored art sinks the card into the shop counter.
     //
@@ -62,7 +62,7 @@ internal static class ApAssets
         var width = height * texture.width / texture.height;
 
         // A sprite's local bounds sit centred at size * (0.5 - pivot) from the transform. This
-        // inverts that to land the centre where the original's was.
+        // inverts that to land the center where the original's was.
         var pivot = new Vector2(
             0.5f - original.center.x / width,
             0.5f - original.center.y / height);

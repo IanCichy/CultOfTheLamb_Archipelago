@@ -81,7 +81,7 @@ internal class BuildingService : IService
         CheckSender.Send(session, pending);
     }
 
-    // StructureBrain.TYPES name -> location id, from buildingLocations. Unrecognised names are dropped with a warning
+    // StructureBrain.TYPES name -> location id, from buildingLocations. Unrecognized names are dropped with a warning
     internal static Dictionary<StructureBrain.TYPES, long> ParseLocations(
         IReadOnlyDictionary<string, object> slotData)
     {

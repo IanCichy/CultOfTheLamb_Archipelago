@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-// The mod's notification colours, as Color32 for the glow tint and as hex for colour tags in
-// message text, kept together so the two can't drift apart. The glow and the text colour are
+// The mod's notification colors, as Color32 for the glow tint and as hex for color tags in
+// message text, kept together so the two can't drift apart. The glow and the text color are
 // set separately, so one popup can show both an item's type and a player's name.
 internal static class ApColors
 {
-    // Named by what each colour means, not by the colour, so a tweak never leaves a constant
+    // Named by what each color means, not by the color, so a tweak never leaves a constant
     // called Yellow that holds pink. Hues sit next to the game's own teal and red, lightened so
-    // item names read on the dark banner. Each hex string colours text and its Color32 the glow,
+    // item names read on the dark banner. Each hex string colors text and its Color32 the glow,
     // so the two must change together.
 
     // Traps, and bad news like a Death Link
@@ -85,7 +85,7 @@ internal static class ApColors
         _ => FillerHex,
     };
 
-    // Wraps text in a TMP colour tag.
+    // Wraps text in a TMP color tag.
     internal static string Tint(string text, string hex) =>
         $"<color={hex}>{Sanitize(text)}</color>";
 

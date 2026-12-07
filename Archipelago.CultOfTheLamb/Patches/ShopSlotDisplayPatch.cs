@@ -17,7 +17,7 @@ namespace Archipelago.CultOfTheLamb.Patches;
 internal static class ShopSlotDisplayPatch
 {
     // Raised once per shop after its slots have been filled in
-    internal static event Action<shopKeeperManager> OnShopInitialised;
+    internal static event Action<shopKeeperManager> OnShopInitialized;
 
     // Raised after a slot rebuilds its prompt. Handlers rewrite it via ReplaceLabel
     internal static event Action<Interaction_BuyItem> OnLabelBuilt;
@@ -62,7 +62,7 @@ internal static class ShopSlotDisplayPatch
         // A subscriber failing must not abandon the shop the game just finished building.
         try
         {
-            OnShopInitialised?.Invoke(__instance);
+            OnShopInitialized?.Invoke(__instance);
         }
         catch (Exception e)
         {

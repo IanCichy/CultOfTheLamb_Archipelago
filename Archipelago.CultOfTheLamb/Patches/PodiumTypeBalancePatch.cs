@@ -18,7 +18,7 @@ namespace Archipelago.CultOfTheLamb.Patches;
 /// Weapons and curses share one TypeOfWeapon field, so they can never match. A room with one of
 /// each always passes on the first try, so we set that mix before anything rolls.
 ///
-/// Only choice rooms and chests compare against neighbours, so the crusade's opening podiums are
+/// Only choice rooms and chests compare against neighbors, so the crusade's opening podiums are
 /// left alone. So is the Cursed Crusade fleece, which turns every podium into a curse whatever we
 /// set. The room just loses a pedestal.
 /// </remarks>
@@ -52,7 +52,7 @@ internal static class PodiumTypeBalancePatch
         }
     }
 
-    // Runs for every podium and decides for the whole room, setting a neighbour's Type before its
+    // Runs for every podium and decides for the whole room, setting a neighbor's Type before its
     // own coin flip. Has to run each time, since only the last podium sees every Type resolved
     private static void Decide(Interaction_WeaponSelectionPodium self)
     {

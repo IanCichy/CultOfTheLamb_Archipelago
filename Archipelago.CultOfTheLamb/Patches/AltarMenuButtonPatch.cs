@@ -31,7 +31,7 @@ internal static class AltarMenuButtonPatch
     private const string ButtonDescription =
         "Archipelago: view the sermon upgrades you have been granted.";
 
-    // Which entry OnShowStarted re-focuses on. 1 is Player Upgrades, our neighbour
+    // Which entry OnShowStarted re-focuses on. 1 is Player Upgrades, our neighbor
     private const int PlayerUpgradesIndex = 1;
 
     private static readonly AccessTools.FieldRef<UIAltarMenuController, MMButton> PlayerUpgradesButton =
@@ -159,7 +159,7 @@ internal static class AltarMenuButtonPatch
             altar.Activated = false;
         }
 
-        // Hide, not Cancel. Cancelling raises the altar's DoCancel, which unpauses the sim,
+        // Hide, not Cancel. Canceling raises the altar's DoCancel, which unpauses the sim,
         // resets the camera and releases the followers. The world should stay held while we're
         // on top.
         menu.Hide(false);

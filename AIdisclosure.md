@@ -38,8 +38,8 @@ Code comments are heavily AI-generated, to subpar quality. I have been and will 
 
 All code is reviewed by me before anything lands in main. Nothing ships without me reading it, testing it in an actual gameplay session, and fixing it where needed. I direct the work, I understand how this mod works
 and why each part of it is there, and I can answer questions about any of it. AI is used to speed up development
-of my projects in a way that aligns with my best moral judgement and industry best practice.
+of my projects in a way that aligns with my best moral judgment and industry best practice.
 
-Code review is not a formality. AI tools misread game behaviour, propose fixes for the wrong
+Code review is not a formality. AI tools misread game behavior, propose fixes for the wrong
 cause, and suggest designs I reject for reasons it had not considered. No AI tool replaces deep human understanding
 and subject matter expertise to make a project successful.

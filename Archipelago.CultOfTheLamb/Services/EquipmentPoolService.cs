@@ -436,7 +436,7 @@ internal class EquipmentPoolService : IService
     }
 
     // AP item name -> family, from "weaponItems" and "curseItems". Names this build doesn't
-    // recognise are dropped with a warning
+    // recognize are dropped with a warning
     internal static Dictionary<string, EquipmentType> ParseFamilies(
         IReadOnlyDictionary<string, object> slotData, string key)
     {

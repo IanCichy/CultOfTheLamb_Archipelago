@@ -12,7 +12,7 @@ namespace Archipelago.CultOfTheLamb.Services;
 /// murder a specific follower at night. Most are busywork that pulls against what the multiworld
 /// wants. But turning a quest in is also the game's main source of follower loyalty XP
 /// (FollowerBrain.AddAdoration(AdorationActions.Quest)), so wiping them all starves follower
-/// levelling. Hence a trim with modes rather than a switch.
+/// leveling. Hence a trim with modes rather than a switch.
 ///
 /// The lever is Quests.RemovedQuests, the developers' own kill switch: a private static
 /// List&lt;int&gt; of indices into Quests.QuestsAll, and the first filter inside Quests.GetQuest's

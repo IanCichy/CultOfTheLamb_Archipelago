@@ -43,7 +43,7 @@ Explain why the changes were made:
 
 - [ ] **No existing option slot name changed.** Renaming one silently breaks every player's
       config
-- [ ] New options are implemented as a YAML choice rather than narrowed to one behaviour,
+- [ ] New options are implemented as a YAML choice rather than narrowed to one behavior,
       and `rules.py` models each combination honestly
 - [ ] `cult_of_the_lamb_example.yaml` updated if options changed
 

@@ -15,7 +15,7 @@ namespace Archipelago.CultOfTheLamb.Patches;
 /// <remarks>
 /// Both menus wire their buttons the same way in their own Start(), a serialized MMButton per
 /// entry with an onClick listener, so a clone of an existing button is the cheapest correct way
-/// to add one. A clone inherits the prefab's styling, layout and hover behaviour.
+/// to add one. A clone inherits the prefab's styling, layout and hover behavior.
 ///
 /// The pause menu is the one that matters: it's the only entry point guaranteed to be at a
 /// loaded save, which is the only place connecting can finish (see ApPanelBase.HasLoadedSave).
@@ -56,7 +56,7 @@ internal static class MenuButtonPatch
     }
 
     // Never lets a UI failure take a menu down with it. A thrown exception in a Start postfix
-    // leaves the menu half-initialised, which is a far worse outcome than a missing button.
+    // leaves the menu half-initialized, which is a far worse outcome than a missing button.
     //
     // The donor arrives as a delegate so that resolving it happens inside this try. The field refs
     // above are static readonly AccessTools handles, which throw from the type initialiser when the

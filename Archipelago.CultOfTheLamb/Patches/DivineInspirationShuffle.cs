@@ -270,7 +270,7 @@ internal static class DivineInspirationShuffle
         //
         // Writing `_upgrade` alone moves the name, resolved from the field at runtime, but not
         // the icon or category pip, which are baked onto the prefab. UpgradeTreeNode.OnValidate()
-        // already does exactly this refresh (icon sprite, category text and colour, title,
+        // already does exactly this refresh (icon sprite, category text and color, title,
         // localize term) and is pure field assignment, but Unity calls it only in the editor
         private static void RefreshVisuals(UpgradeTreeNode node)
         {

@@ -178,7 +178,7 @@ public partial class ArchipelagoItemLogicController : IService
                 : $" from {ApColors.Tint(senderName, ApColors.InfoHex)}";
 
             // The glow and the name both say what kind of item it is. Progression, the most
-            // important kind, gets a glow that cycles through every colour.
+            // important kind, gets a glow that cycles through every color.
             var glow = ApColors.ForItem(flags);
             var rainbow = !isTrap && flags.HasFlag(ItemFlags.Advancement);
             var flair = isTrap ? NotificationBase.Flair.Negative : NotificationBase.Flair.Positive;

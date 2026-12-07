@@ -19,7 +19,7 @@ class TestAllowAchievements(AchievementTestBase):
         self.assertEqual(self.multiworld.worlds[1].fill_slot_data()["allowAchievements"], 0)
 
     def test_creates_no_locations_or_items(self):
-        # Purely a client behaviour, so it must not disturb the pool either way.
+        # Purely a client behavior, so it must not disturb the pool either way.
         self.assertEqual(
             [item.name for item in self.multiworld.itempool if "chievement" in item.name], [])
         self.assertEqual(

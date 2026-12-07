@@ -251,7 +251,7 @@ class CultOfTheLambWorld(World):
         opts.divine_inspiration_checks.value = sd["divineInspirationLocationCount"]
 
         # Only regions_are_gated reads this, and it only asks whether the seed is all_unlocked,
-        # so the exact flavour of randomization need not survive the round trip.
+        # so the exact flavor of randomization need not survive the round trip.
         opts.region_access_order.value = (
             RegionAccessOrder.option_vanilla_order if sd["randomizeRegionAccess"]
             else RegionAccessOrder.option_all_unlocked
@@ -760,7 +760,7 @@ class CultOfTheLambWorld(World):
             "deathLinkAmnesty": self.options.death_link_amnesty.value,
 
             # Off means hold every achievement back. The client defaults to the game's own
-            # behaviour when this key is missing, so older seeds are unaffected.
+            # behavior when this key is missing, so older seeds are unaffected.
             "allowAchievements": int(bool(self.options.allow_achievements.value)),
 
             # Guidance only. No location, no item, no rule. The client renders these as an

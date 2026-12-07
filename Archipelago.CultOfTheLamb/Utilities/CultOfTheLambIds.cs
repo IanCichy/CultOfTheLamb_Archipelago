@@ -6,7 +6,7 @@ namespace Archipelago.CultOfTheLamb;
 /// <remarks>
 /// Boss location ids come through slot data (see BossKeyMapping and RegionMapping).
 ///
-/// This one stays because it's used to recognise a received item before any seed data exists.
+/// This one stays because it's used to recognize a received item before any seed data exists.
 /// Everything else is matched by name, so don't add more here. Send them in slot data instead.
 /// </remarks>
 internal static class CultOfTheLambIds

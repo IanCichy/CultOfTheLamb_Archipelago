@@ -27,7 +27,7 @@ internal static class TarotUnlockPatch
 
     internal enum UnlockDecision
     {
-        // Not ours, so vanilla behaviour stands
+        // Not ours, so vanilla behavior stands
         Allow,
 
         // Ours, and earning it is a check. Send it, and don't grant the card

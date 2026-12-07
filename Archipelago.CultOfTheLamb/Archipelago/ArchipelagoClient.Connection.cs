@@ -453,7 +453,7 @@ public partial class ArchipelagoClient
         }
 
         // A seed from before this option has no key, and GetLong reads a missing key as 0,
-        // which would block. So no key means the game's own behaviour.
+        // which would block. So no key means the game's own behavior.
         Patches.AchievementSuppression.Apply(
             !successResult.SlotData.ContainsKey("allowAchievements")
             || SlotData.GetLong(successResult.SlotData, "allowAchievements") > 0);

@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Archipelago.CultOfTheLamb.UI;
 
 /// <summary>
-/// An Archipelago logo in the top left, full colour while connected and dimmed while not. Without
+/// An Archipelago logo in the top left, full color while connected and dimmed while not. Without
 /// it, a dropped connection looks fine until a check doesn't land.
 /// </summary>
 /// <remarks>

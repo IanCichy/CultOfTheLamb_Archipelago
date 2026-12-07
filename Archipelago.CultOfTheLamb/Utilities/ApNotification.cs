@@ -25,7 +25,7 @@ internal static class ApNotification
     private static readonly Dictionary<string, string> registeredTerms = new();
 
     // Shows text as a game notification, or holds it until the game is willing to show one.
-    // glow is the flair colour, null keeping the default info colour. rainbow cycles it through
+    // glow is the flair color, null keeping the default info color. rainbow cycles it through
     // every hue instead, for the items that matter most. See ApColors.
     //
     // The game suppresses notifications outright while the HUD is hidden or NotificationsEnabled
@@ -50,7 +50,7 @@ internal static class ApNotification
     }
 
     // Loc key -> the glow that message asked for. NotificationGeneric.Configure is handed only
-    // the key, so this is how the colour reaches the patch. Bounded by the number of distinct
+    // the key, so this is how the color reaches the patch. Bounded by the number of distinct
     // messages a session produces, so it is left to grow rather than evicted
     private static readonly Dictionary<string, Color32> keyGlows = new();
 
@@ -61,7 +61,7 @@ internal static class ApNotification
 
     // The glow registered for a key, or null if it wasn't ours or didn't ask
     internal static Color32? GlowFor(string key) =>
-        key != null && keyGlows.TryGetValue(key, out var colour) ? colour : null;
+        key != null && keyGlows.TryGetValue(key, out var color) ? color : null;
 
     // One per frame, not a drain loop. Messages routinely queue together, and firing them all
     // into NotificationCentre in the same frame makes them collide instead of queueing on

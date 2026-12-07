@@ -16,7 +16,7 @@ internal class TarotCollectionBacking : IManagedBacking<TarotCards.Card>
     // Namespaces this collection's rows in the store
     internal const string Key = "tarot";
 
-    // What tarot wrote before the store was generalised, a bare "saveN" with no collection
+    // What tarot wrote before the store was generalized, a bare "saveN" with no collection
     // prefix. Kept so a player who updates mid-session is still handed their cards back
     internal const string LegacyKey = "save";
 

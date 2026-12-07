@@ -72,7 +72,7 @@ class VanillaFollowerQuests(Choice):
     Followers walk over and offer one of the game's ~87 built-in quests: cook three great
     meals, dress someone in a fancy suit, murder a specific follower at night. Most is busywork
     that pulls against what the multiworld wants from you. But handing quests in is also the
-    main source of follower loyalty XP, so cutting all of them slows levelling down.
+    main source of follower loyalty XP, so cutting all of them slows leveling down.
     This system is VERY beta... so use as you wish for now. 
     
     unchanged: every quest stays in rotation.
@@ -83,7 +83,7 @@ class VanillaFollowerQuests(Choice):
     story_only: story chains only. Followers still wander over, and say "oh, never mind" when
       they have nothing to give.
 
-    none: no follower quests at all. The quietest option, and the slowest for levelling.
+    none: no follower quests at all. The quietest option, and the slowest for leveling.
     """
     display_name = "Vanilla Follower Quests"
     option_unchanged = 0

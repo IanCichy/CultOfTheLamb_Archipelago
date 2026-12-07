@@ -138,7 +138,7 @@ internal static class FillerService
             return;
         }
 
-        var levelled = new List<string>();
+        var leveled = new List<string>();
         FollowerInfo last = null;
 
         for (var i = 0; i < FollowerLevelsPerItem; i++)
@@ -163,24 +163,24 @@ internal static class FillerService
             }
 
             best.XPLevel++;
-            levelled.Add($"{best.Name} -> {best.XPLevel}");
+            leveled.Add($"{best.Name} -> {best.XPLevel}");
             last = best;
         }
 
-        if (levelled.Count == 0)
+        if (leveled.Count == 0)
         {
             Log.LogInfo("[AP] Filler 'Follower Level Up': every Follower is already at the "
                 + $"level cap ({MaxUsefulFollowerLevel}).");
             return;
         }
 
-        Log.LogInfo($"[AP] Filler 'Follower Level Up': {string.Join(", ", levelled)}.");
+        Log.LogInfo($"[AP] Filler 'Follower Level Up': {string.Join(", ", leveled)}.");
 
         // Names a Follower, since "Aya reached level 5" reads better than a count.
         ApNotification.Show(
-            levelled.Count == 1
+            leveled.Count == 1
                 ? $"{last.Name} reached level {last.XPLevel}"
-                : $"{levelled.Count} follower levels granted. {last.Name} is now level {last.XPLevel}",
+                : $"{leveled.Count} follower levels granted. {last.Name} is now level {last.XPLevel}",
             NotificationBase.Flair.Positive);
     }
 
