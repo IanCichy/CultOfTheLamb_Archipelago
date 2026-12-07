@@ -66,7 +66,7 @@ internal static class AchievementSuppression
             catch (Exception e)
             {
                 Log.LogWarning($"[AP] Couldn't tell whether to hold back an achievement, so the "
-                    + $"game's own behaviour stands: {e.Message}");
+                    + $"game's own behavior stands: {e.Message}");
                 return true;
             }
         }

@@ -1,4 +1,3 @@
-#if AP_DEBUG_KEYS
 using HarmonyLib;
 using UnityEngine;
 
@@ -85,4 +84,3 @@ internal static class GodMode
         }
     }
 }
-#endif

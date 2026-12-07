@@ -9,8 +9,8 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>How much of the guide is pinned to the on-screen tracker. Matches
-/// worlds/cult_of_the_lamb/options.py ObjectiveGuidePinning.</summary>
+// How much of the guide is pinned to the on-screen tracker. Matches ObjectiveGuidePinning in
+// options.py.
 internal enum GuideHudMode
 {
     Off = 0,
@@ -18,12 +18,8 @@ internal enum GuideHudMode
     Everything = 2,
 }
 
-/// <summary>
-/// One line of the Archipelago checklist. What it says, and how to work out its progress.
-///
-/// Pure data plus two funcs. All the ObjectiveManager and I2 mechanics live on the service, so
-/// adding a line is only ever a matter of writing a probe and a sentence.
-/// </summary>
+// One checklist line: its text and how to work out its progress. The ObjectiveManager and I2 work
+// lives on the service, so a new line only needs a probe and a sentence.
 internal sealed class QuestGuideEntry
 {
     // Objectives.CustomQuestTypes value, cast from an int well past the enum's 148 real
@@ -63,21 +59,10 @@ internal sealed class QuestGuideEntry
     }
 }
 
-/// <summary>
-/// Puts an Archipelago checklist into the game's own quest log: the win condition, region access,
-/// and a progress line for each check block this seed turned on.
-/// </summary>
-/// <remarks>
-/// The normal quest log is full of follower errands and never mentions the win condition or which
-/// blocks are on.
-///
-/// Read only. Every line shows check state the mod already tracks. Nothing here sends a check or
-/// changes the seed.
-///
-/// Uses Objectives_Custom added straight to ObjectiveManager (DcplIdx 5a). A new objective class
-/// wouldn't save, since the game's saved list only knows its own types. Objectives_Custom stores
-/// its quest type as an int, so an out of range value saves fine and marks the line as ours.
-/// </remarks>
+// Puts an Archipelago checklist into the game's quest log, since the normal log never mentions the
+// win condition or which check blocks are on. Lines are Objectives_Custom with an out-of-range
+// quest type (DcplIdx 5a): a new objective class wouldn't save, and the int saves fine and marks
+// the line as ours.
 internal class QuestGuideService : IService
 {
     // Every group we own starts with this. Teardown sweeps by prefix rather than by the two
@@ -518,6 +503,35 @@ internal class QuestGuideService : IService
 
     // ------------------------------------------------------------------ the lines
 
+    // Early Narinder counts the Bishops up to the Required Count, then Narinder as one
+    // more, so beating him fills the bar
+    private static (int Current, int Target) EarlyNarinderProgress(int requiredCount)
+    {
+        var target = requiredCount + 1;
+        if (GoalProgress.NarinderDefeated())
+        {
+            return (target, target);
+        }
+
+        return (Math.Min(GoalProgress.CountDefeatedBishops(), requiredCount), target);
+    }
+
+    private static string EarlyNarinderText(int current, int target, int requiredCount)
+    {
+        if (current >= target)
+        {
+            return "Defeat Narinder, The One Who Waits. Done.";
+        }
+
+        if (current >= requiredCount)
+        {
+            return "The Gateway is open. Defeat Narinder, The One Who Waits.";
+        }
+
+        return $"Defeat any {requiredCount} of the four Bishops, then Narinder - "
+            + $"{current} of {requiredCount}";
+    }
+
     // Which lines this seed gets. Every entry is gated on the same slot-data key that decides
     // whether the matching service registers at all, so the guide can never advertise a block
     // that isn't running
@@ -538,6 +552,15 @@ internal class QuestGuideService : IService
                 (current, _) => current > 0
                     ? "Defeat Narinder, The One Who Waits. Done."
                     : "Defeat Narinder, The One Who Waits."));
+        }
+        else if (goal == GoalService.GoalEarlyNarinder)
+        {
+            // Narinder is one step past the Bishops, so he is the last unit of progress. The
+            // text only changes when the pair does, which is why the Bishop count lives in it.
+            result.Add(new QuestGuideEntry(
+                IdGoal, GoalGroupId, "goal",
+                () => EarlyNarinderProgress(requiredCount),
+                (current, target) => EarlyNarinderText(current, target, requiredCount)));
         }
         else
         {

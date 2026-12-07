@@ -9,12 +9,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// BepInEx entry point, and the mod's only Update loop. Services do not run their own, because
-/// the client's queues have to be drained on the Unity main thread, so all per-frame and once-a-
-/// second work is driven from here rather than scattered across MonoBehaviours with undefined
-/// ordering.
-/// </summary>
+// BepInEx entry point and the mod's only Update loop. The client's queues have to drain on the
+// Unity main thread, so all per-frame and once-a-second work runs from here in a fixed order.
 [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
 public class ArchipelagoPlugin : BaseUnityPlugin
 {
@@ -22,7 +18,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     public const string PluginName = "Archipelago.CultOfTheLamb";
     // Keep in step with manifest.json, the csproj VersionPrefix, and MOD_VERSION in
     // worlds/cult_of_the_lamb/__init__.py
-    public const string PluginVersion = "0.10.0";
+    public const string PluginVersion = "0.10.1";
 
     internal static ArchipelagoPlugin Instance { get; private set; }
 

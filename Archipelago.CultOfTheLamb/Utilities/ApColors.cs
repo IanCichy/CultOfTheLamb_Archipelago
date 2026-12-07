@@ -38,20 +38,52 @@ internal static class ApColors
     internal static readonly Color32 Progression = new(0xBF, 0x4A, 0xE6, 0xFF);
     internal static readonly Color32 Filler = new(0xE9, 0xBD, 0x3A, 0xFF);
 
+    private enum ItemKind
+    {
+        Trap,
+        Progression,
+        Useful,
+        Filler,
+    }
+
     // What kind of item this is, from the server's own flags, so a player can tell a Bishop's
     // Domain from a bundle at a glance. A trap can be flagged progression too, and the trap is the
     // thing worth warning about, so it wins.
-    internal static Color32 ForItem(ItemFlags flags) =>
-        flags.HasFlag(ItemFlags.Trap) ? Trap
-        : flags.HasFlag(ItemFlags.Advancement) ? Progression
-        : flags.HasFlag(ItemFlags.NeverExclude) ? Useful
-        : Filler;
+    private static ItemKind KindOf(ItemFlags flags)
+    {
+        if (flags.HasFlag(ItemFlags.Trap))
+        {
+            return ItemKind.Trap;
+        }
 
-    internal static string HexForItem(ItemFlags flags) =>
-        flags.HasFlag(ItemFlags.Trap) ? TrapHex
-        : flags.HasFlag(ItemFlags.Advancement) ? ProgressionHex
-        : flags.HasFlag(ItemFlags.NeverExclude) ? UsefulHex
-        : FillerHex;
+        if (flags.HasFlag(ItemFlags.Advancement))
+        {
+            return ItemKind.Progression;
+        }
+
+        if (flags.HasFlag(ItemFlags.NeverExclude))
+        {
+            return ItemKind.Useful;
+        }
+
+        return ItemKind.Filler;
+    }
+
+    internal static Color32 ForItem(ItemFlags flags) => KindOf(flags) switch
+    {
+        ItemKind.Trap => Trap,
+        ItemKind.Progression => Progression,
+        ItemKind.Useful => Useful,
+        _ => Filler,
+    };
+
+    internal static string HexForItem(ItemFlags flags) => KindOf(flags) switch
+    {
+        ItemKind.Trap => TrapHex,
+        ItemKind.Progression => ProgressionHex,
+        ItemKind.Useful => UsefulHex,
+        _ => FillerHex,
+    };
 
     // Wraps text in a TMP colour tag.
     internal static string Tint(string text, string hex) =>

@@ -5,16 +5,10 @@ using TMPro;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Lets the player close the sermon tree, but only the copy SermonTreeViewer opened
-/// </summary>
-/// <remarks>
-/// The game blocks cancel on this menu on purpose. Its normal uses hand out a reward, and backing
-/// out of Hearts of the Faithful would lose it or leave the ritual waiting forever.
-///
-/// So this checks for our exact menu object rather than an "AP is browsing" flag. A flag left on
-/// after an error would reopen that hole, but an old object reference never matches again.
-/// </remarks>
+// Lets the player close the sermon tree when SermonTreeViewer opened it, or on an AP save with
+// nothing left to buy. The game blocks cancel here because its normal uses hand out a reward.
+// Matching our exact menu object rather than a flag means a flag left on by an error can't
+// reopen that hole.
 [HarmonyPatch(typeof(UIUpgradePlayerTreeMenuController))]
 internal static class SermonTreeViewerPatch
 {
@@ -22,7 +16,7 @@ internal static class SermonTreeViewerPatch
     [HarmonyPrefix]
     private static bool OnCancelButtonInput_Prefix(UIUpgradePlayerTreeMenuController __instance)
     {
-        if (!ReferenceEquals(__instance, SermonTreeViewer.Viewer))
+        if (!ReferenceEquals(__instance, SermonTreeViewer.Viewer) && !NothingToBuy(__instance))
         {
             return true;
         }
@@ -39,8 +33,42 @@ internal static class SermonTreeViewerPatch
             return false;
         }
 
+        if (!ReferenceEquals(__instance, SermonTreeViewer.Viewer))
+        {
+            Log.LogInfo("[AP] Closed the sermon upgrade tree: nothing in it is left to buy.");
+        }
+
         __instance.Hide(false);
         return false;
+    }
+
+    // A real sermon reward on an AP save whose tree has no node left to buy. Items can own every
+    // upgrade early, and a sermon given while disconnected still opens the vanilla menu, which has
+    // no other exit. Closing it with no pick still counts the level, so its check sends on reconnect.
+    private static bool NothingToBuy(UIUpgradePlayerTreeMenuController menu)
+    {
+        try
+        {
+            if (!OnboardingCompatibilityPatches.IsArchipelagoSave)
+            {
+                return false;
+            }
+
+            foreach (var node in menu.GetComponentsInChildren<UpgradeTreeNode>(includeInactive: true))
+            {
+                if (node != null && node.State == UpgradeTreeNode.NodeState.Available)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (System.Exception e)
+        {
+            Log.LogWarning($"[AP] Couldn't check the sermon tree for something to buy: {e.Message}");
+            return false;
+        }
     }
 
     private static readonly AccessTools.FieldRef<UpgradeTreeNodeInfoCard, TextMeshProUGUI> CardName =

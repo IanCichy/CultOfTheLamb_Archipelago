@@ -18,10 +18,13 @@ Cult of the Lamb:
   # witnesses: defeat N of Agares / Bathin / Astaroth / Allocer
   #            (each Witness only becomes fightable after its region's Bishop is beaten)
   # narinder:  beat the game. Always needs every region, and ignores required_count
+  # early_narinder: defeat required_count Bishops and the Gateway opens as if all four
+  #            were dead, then beat Narinder to win. The Bishops you skip stay fightable
   goal: bishops
 
   # How many of the goal's four encounters are required to win (1-4). Lowering this does not
-  # change the location or item counts, only how early the completion condition trips.
+  # change the location or item counts, only how early the completion condition trips. On
+  # early_narinder it is how many Bishops are required before Narinder.
   required_count: 4
 
   # ---------------------------------------------------------------------------
@@ -197,18 +200,23 @@ Cult of the Lamb:
   #   cap 200 -> ~12,300   cap 150 -> ~9,400   cap 100 -> ~6,500   cap 70 -> ~4,600
   divine_inspiration_devotion_cap: 70
 
-  # Rearranges which tier each upgrade sits in. Logic-neutral: the tier gate is a *count*
-  # ("have you bought 10 things"), not a prerequisite chain, so this changes nothing
-  # Archipelago places or requires and combines freely with any mode above.
+  # Rearranges which tier each upgrade sits in. A layout change only: it doesn't change what
+  # Archipelago places or requires. It does nothing with checks_and_techs or curated_checks,
+  # which hand out upgrades directly.
   #
   # default             : the game's own layout
   # random_except_first : tier 1 frozen (Temple, Farm Plot, Sleeping Bags, Body Pit, Farming
   #                       Bundle, Tailor), tiers 2-5 rearranged. Unchanged opening.
-  # true_random         : every tier rearranged
+  # true_random         : every tier rearranged, tier 1 included
   #
-  # The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) always stay in their
-  # own tier, since each must be bought to open the next one, so moving one would make that tier
-  # permanently unopenable.
+  # Some things never move or always stay safe:
+  # - The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay in their own
+  #   tier, since each must be bought to open the next one.
+  # - Slots that stay hidden until Tailor, sin or Disciples unlock keep their own upgrades, so
+  #   nothing you need can get hidden there.
+  # - Sleeping Bags, Body Pit, Farm Plot, the Farmer Station, Lumberyard and Stone Mine always
+  #   land in tier 1 or 2.
+  # - Families stay in order: a II or III never sits in an earlier tier than its I.
   divine_inspiration_shuffle: default
 
   # ---------------------------------------------------------------------------
@@ -319,3 +327,7 @@ Cult of the Lamb:
 
   # Cult Faith a death costs you (0-30). 10 is the default death cost.
   death_link_faith_loss: 10
+
+  # How many of your own deaths are forgiven before one is sent (0-10). 0 sends every death.
+  # At 2, your third death is sent, then the count starts over. Received deaths always arrive.
+  death_link_amnesty: 0

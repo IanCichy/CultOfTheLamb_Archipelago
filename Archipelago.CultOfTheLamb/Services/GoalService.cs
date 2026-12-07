@@ -5,20 +5,19 @@ using Archipelago.MultiClient.Net.Packets;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Watches for the seed's win condition and reports it to the server
-/// </summary>
-/// <remarks>
-/// The counting lives in GoalProgress, shared with the quest log's win condition line. It reads
-/// the game's save, which is already updated by the time our handlers run, so the count is right
-/// after a reconnect or if you beat bosses before ever connecting.
-/// </remarks>
+// Watches for the seed's win condition and reports it to the server. The counting lives in
+// GoalProgress, which reads the save, so it's right after a reconnect.
 internal class GoalService : IService
 {
     // Matches worlds/cult_of_the_lamb/options.py Goal.
     internal const int GoalBishops = 0;
     internal const int GoalWitnesses = 1;
     internal const int GoalNarinder = 2;
+    internal const int GoalEarlyNarinder = 3;
+
+    // Whether this goal is won by killing Narinder rather than by a count
+    internal static bool EndsOnNarinder(int goal) =>
+        goal == GoalNarinder || goal == GoalEarlyNarinder;
 
     private readonly ArchipelagoSession session;
     private readonly int goal;
@@ -37,6 +36,11 @@ internal class GoalService : IService
         InteractionMonsterHeartPatch.OnBossDefeated += HandleBossDefeated;
         DataManagerKilledBossPatch.OnBossKillRecorded += HandleBossKillRecorded;
         EnemyDeathCatBossPatch.OnNarinderDefeated += HandleNarinderDefeated;
+        // At 4 the vanilla door already waits for exactly that many, so only lower counts patch it.
+        if (goal == GoalEarlyNarinder && requiredCount < RegionMapping.RegionToDungeonLocation.Count)
+        {
+            GatewayGoalPatch.RequiredBishops = requiredCount;
+        }
         // Re-check immediately. The player may already satisfy the goal from a previous
         // session before this connect.
         CheckGoal();
@@ -47,6 +51,7 @@ internal class GoalService : IService
         InteractionMonsterHeartPatch.OnBossDefeated -= HandleBossDefeated;
         DataManagerKilledBossPatch.OnBossKillRecorded -= HandleBossKillRecorded;
         EnemyDeathCatBossPatch.OnNarinderDefeated -= HandleNarinderDefeated;
+        GatewayGoalPatch.RequiredBishops = 0;
     }
 
     private void HandleBossDefeated(FollowerLocation location)
@@ -63,7 +68,7 @@ internal class GoalService : IService
     // postfix runs, yet in testing it still read false here, and the cause isn't known.
     private void HandleNarinderDefeated()
     {
-        if (goal == GoalNarinder)
+        if (EndsOnNarinder(goal))
         {
             Log.LogInfo("[AP] Goal progress: Narinder defeated.");
             SendGoalCompleted();
@@ -107,16 +112,33 @@ internal class GoalService : IService
 
         if (log)
         {
-            Log.LogInfo(goal == GoalNarinder
-                ? $"[AP] Goal progress: Narinder {(defeated > 0 ? "defeated" : "not yet defeated")}."
-                : $"[AP] Goal progress: {defeated}/{target} "
-                    + $"{(goal == GoalWitnesses ? "Witnesses" : "Bishops")} defeated.");
+            Log.LogInfo(ProgressLine(defeated, target));
         }
 
         if (defeated >= target)
         {
             SendGoalCompleted();
         }
+    }
+
+    // Where the goal stands, for the log. Narinder goals report him by state, since he is one
+    // encounter, and Early Narinder also says how close the Gateway is
+    private string ProgressLine(int defeated, int target)
+    {
+        if (EndsOnNarinder(goal))
+        {
+            var narinder = defeated > 0 ? "defeated" : "not yet defeated";
+            if (goal == GoalEarlyNarinder)
+            {
+                return $"[AP] Goal progress: Narinder {narinder}, "
+                    + $"{GoalProgress.CountDefeatedBishops()}/{requiredCount} Bishops for the Gateway.";
+            }
+
+            return $"[AP] Goal progress: Narinder {narinder}.";
+        }
+
+        var bosses = goal == GoalWitnesses ? "Witnesses" : "Bishops";
+        return $"[AP] Goal progress: {defeated}/{target} {bosses} defeated.";
     }
 
     private void SendGoalCompleted()

@@ -5,19 +5,9 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-/// <summary>
-/// Keybind-driven debug helpers. Cult of the Lamb has no dev console, so these are BepInEx
-/// keybinds. The bodies live in DebugActions and ArchipelagoPlugin does the wiring.
-/// </summary>
-/// <remarks>
-/// A normal build has exactly one key: F9 dumps state to the log. Every other binding is behind
-/// the AP_DEBUG_KEYS compile constant, set only in the gitignored Directory.Build.props.user.
-/// The DebugActions bodies still compile in, so the gated keys are unreachable, not absent.
-///
-/// Seven of the gated keys write real state and three reach the server. Ctrl+F2 can report a
-/// false victory on a Bishops seed, F3 pays out a sermon check, and F8 unlocks a tarot card that
-/// TarotService then sends, which in a shared multiworld corrupts other people's games.
-/// </remarks>
+// Debug keys as BepInEx keybinds, since the game has no dev console. A normal build has only F9,
+// the state dump. Every other key, and Console/Dev behind it, builds only with AP_DEBUG_KEYS,
+// because several write real state or reach the server and would corrupt a shared multiworld.
 internal static class DebugCommands
 {
     private static readonly List<(ConfigEntry<KeyboardShortcut> Key, Action Handler)> bindings = new();
@@ -50,9 +40,8 @@ internal static class DebugCommands
         connectKey = Bind(config, "ConnectKey", KeyCode.F5,
             "Opens (or closes) the Archipelago connection panel.");
 
-        // Ctrl+F9 rather than a spare function key, because F1 through F11 are taken and F12 is
-        // Steam's screenshot binding. BepInEx's KeyboardShortcut requires unlisted modifiers to
-        // be up, so this doesn't also fire the plain-F9 dump above.
+        // BepInEx's KeyboardShortcut requires unlisted modifiers to be up, so this doesn't also
+        // fire the plain-F9 dump above.
         questGuideKey = Bind(config, "DumpQuestGuideKey", KeyCode.F9,
             "Dumps the Archipelago objective guide - each line's I2 term, intended text and "
             + "read-back, plus every Archipelago objective sitting in the save - then sweeps "
@@ -66,7 +55,6 @@ internal static class DebugCommands
             + "goal, where it would just be a way to win instantly.",
             KeyCode.LeftControl);
 
-        // Ctrl+F1, since every plain F-key is taken
         BindFeatureKey(config, "GodModeKey", KeyCode.F1,
             "Toggles developer god mode: the player takes no damage and deals 5x damage. "
             + "Runtime only, never written to the save.",
@@ -91,7 +79,6 @@ internal static class DebugCommands
             () => UI.SermonTreeViewer.Open(null),
             KeyCode.LeftControl);
 
-        // Ctrl+F4 so it doesn't also fire the plain-F4 name dump.
         BindFeatureKey(config, "FinishTutorialKey", KeyCode.F4,
             "Sets the tutorial flags a Quick Start save begins with, so a save started without "
             + "Quick Start stops blocking building, faith and the base door. Skips the parts of "
@@ -99,28 +86,9 @@ internal static class DebugCommands
             DebugActions.FinishTutorial,
             KeyCode.LeftControl);
 
-        BindFeatureKey(config, "DumpNamesKey", KeyCode.F4,
-            "Writes the internal-name -> display-name table for upgrades, tarot, fleeces, "
-            + "crown abilities and doctrines to BepInEx/ap_unlockable_names.txt.",
-            DebugActions.DumpUnlockableNames);
-
-        // Scratch harness for the in-world pedestal placement pass. Ctrl+F6 so it doesn't also
-        // fire the plain-F6 resource grant.
-        BindFeatureKey(config, "SpawnPedestalsKey", KeyCode.F6,
-            "Spawns a test row of weapon pedestals in front of the player; press again to clear.",
-            DebugActions.SpawnEquipmentPedestals,
-            KeyCode.LeftControl);
-
         BindFeatureKey(config, "GiveResourcesKey", KeyCode.F6,
             "Grants a few resource items (tests filler-item grants).",
             DebugActions.GiveResources);
-
-        // Ctrl+F7 so it doesn't also fire the plain-F7 sermon unlock. Meant to be pressed next to
-        // a real podium mid-crusade.
-        BindFeatureKey(config, "DumpPodiumsKey", KeyCode.F7,
-            "Dumps every weapon podium in the loaded scene - hierarchy, renderers and lit state.",
-            DebugActions.DumpPodiumsInScene,
-            KeyCode.LeftControl);
 
         BindFeatureKey(config, "UnlockSermonKey", KeyCode.F7,
             "Unlocks one sermon/ability upgrade (tests sermon-upgrade item grants).",
@@ -130,14 +98,6 @@ internal static class DebugCommands
             "Unlocks one tarot card (tests tarot item grants).",
             DebugActions.UnlockSampleTarot);
 
-        // Ctrl+F8 so it doesn't also fire the plain-F8 tarot unlock
-        BindFeatureKey(config, "FillDivineInspirationKey", KeyCode.F8,
-            "Throwaway saves only: unlocks every Divine Inspiration upgrade the tree shows and "
-            + "gives one point, the state where the meter used to stop. The point should be "
-            + "dropped within a second.",
-            DebugActions.FillDivineInspirationTree,
-            KeyCode.LeftControl);
-
         BindFeatureKey(config, "UnlockFleeceKey", KeyCode.F10,
             "Unlocks one fleece (tests fleece item grants).",
             DebugActions.UnlockSampleFleece);
@@ -146,17 +106,6 @@ internal static class DebugCommands
             "Applies a Death Link as if another player had died, through the same path a real "
             + "one takes. Does nothing unless this seed has Death Link on.",
             KeyCode.LeftControl);
-
-        BindFeatureKey(config, "ShowNotificationKey", KeyCode.F11,
-            "Shows sample Archipelago notifications (tests the notification pipeline).",
-            DebugActions.ShowSampleNotification);
-
-        // F1, not F12: Steam binds F12 to screenshots by default, and a debug key that also
-        // fires the overlay is a confusing thing to hand someone testing.
-        BindFeatureKey(config, "DumpShopSlotsKey", KeyCode.F1,
-            "Dumps every shop in the current scene and the renderer behind each of its slots "
-            + "(checks which one ShopIconService should be replacing with the AP logo).",
-            DebugActions.DumpShopSlots);
 
         Log.LogWarning("[AP] Developer debug keys are compiled into this build. Do not hand it "
             + "to anyone - several of these write save state and send real checks.");

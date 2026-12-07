@@ -1,4 +1,3 @@
-#if AP_DEBUG_KEYS
 using System;
 using System.Collections.Generic;
 using UnityEngine.SceneManagement;
@@ -105,4 +104,3 @@ internal static class WorldSurvey
         }
     }
 }
-#endif

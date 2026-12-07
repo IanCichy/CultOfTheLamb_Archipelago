@@ -11,18 +11,22 @@ class Goal(Choice):
     Allocer). Each Witness only becomes fightable after its region's Bishop is defeated.
     Narinder: Beat the game. The Gateway only opens once all four Bishops are dead, so this is
     the longest goal and always needs every region. Required Count does not apply to it.
+    Early Narinder: Defeat Required Count of the four Bishops, and the Gateway opens as
+    if all four were dead. Beating Narinder wins. The Bishops you skip stay alive and fightable.
     """
     display_name = "Goal"
     option_bishops = 0
     option_witnesses = 1
     option_narinder = 2
+    option_early_narinder = 3
     default = 0
 
 
 class RequiredCount(Range):
     """How many of the Goal's four encounters must be defeated to win.
 
-    Ignored when the Goal is Narinder: there is only one of him.
+    Ignored when the Goal is Narinder: there is only one of him. On Early Narinder it is
+    how many Bishops open the Gateway.
     """
     display_name = "Required Count"
     range_start = 1
@@ -563,6 +567,21 @@ class DeathLinkFaithLoss(Range):
     default = 10
 
 
+class DeathLinkAmnesty(Range):
+    """How many of your own deaths are forgiven before one is sent to the multiworld.
+
+    0 sends every death. At 2, your first two deaths stay with you and the third is sent, then
+    the count starts over. The count is kept on the server, so it carries over between sessions.
+
+    Only affects deaths you send. Deaths from other players always arrive.
+
+    Ignored when Death Link is off."""
+    display_name = "Death Link Amnesty"
+    range_start = 0
+    range_end = 10
+    default = 0
+
+
 @dataclass
 class CultOfTheLambOptions(PerGameCommonOptions):
     goal: Goal
@@ -600,3 +619,4 @@ class CultOfTheLambOptions(PerGameCommonOptions):
     death_link: DeathLink
     death_link_cooldown: DeathLinkCooldown
     death_link_faith_loss: DeathLinkFaithLoss
+    death_link_amnesty: DeathLinkAmnesty

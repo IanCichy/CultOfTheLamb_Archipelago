@@ -1,17 +1,8 @@
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// How far along the seed's win condition is, counted from the game's own save state.
-/// </summary>
-/// <remarks>
-/// Shared by GoalService, which reports victory to the server, and QuestGuideService, which
-/// shows the same number as a quest line. Two readers were two chances to disagree about what
-/// "defeated" means, particularly around the "_P2" post-game Witness re-fights.
-///
-/// Save state rather than a session tally. BossesCompleted and KilledBosses are both written by
-/// the time our handlers run, so these are correct after a reconnect and for progress made
-/// before ever connecting. See DcplIdx 3 and 3a.
-/// </remarks>
+// How far along the win condition is, counted from the save. GoalService and the quest log both
+// read it, so they can't disagree about what "defeated" means, and it stays right after a reconnect
+// (DcplIdx 3, 3a).
 internal static class GoalProgress
 {
     // How many of the four base-game Bishops have been killed
@@ -69,10 +60,11 @@ internal static class GoalProgress
     {
         Services.GoalService.GoalWitnesses => CountDefeatedWitnesses(),
         Services.GoalService.GoalNarinder => NarinderDefeated() ? 1 : 0,
+        Services.GoalService.GoalEarlyNarinder => NarinderDefeated() ? 1 : 0,
         _ => CountDefeatedBishops(),
     };
 
     // How many this goal needs, or 0 to use the seed's Required Count
     internal static int FixedTargetForGoal(int goal) =>
-        goal == Services.GoalService.GoalNarinder ? 1 : 0;
+        Services.GoalService.EndsOnNarinder(goal) ? 1 : 0;
 }

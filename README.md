@@ -97,11 +97,11 @@ game.
 - Checks for every Bishop, miniboss and Witness
 - Toggleable checks: follower recruitment, snail shrine, tarot shop, construction, sweeping
 - Follower forms and decorations
-- Multiple goal options (Bishops, Witnesses, or Narinder)
+- Multiple goal options (Bishops, Witnesses, Narinder, or some Bishops then Narinder early)
 - Woolhaven DLC support: No victory conditions yet, only tarot, weapons, curses and other bits of content. Only enable `include_woolhaven` in your YAML if you actually own it
 - Resource bundle filler items
 - One trap so far
-- Death Link, with a cooldown and an optional cult Faith penalty
+- Death Link, with a cooldown, an optional cult Faith penalty, and amnesty for your own deaths
 - Steam achievements are held back by default. Set `allow_achievements: true` in your YAML to keep them
 - In-game ways to view your progress
 

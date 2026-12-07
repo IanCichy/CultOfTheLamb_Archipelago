@@ -1,20 +1,17 @@
 using System;
+using System.Threading.Tasks;
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.BounceFeatures.DeathLink;
+using Archipelago.MultiClient.Net.Enums;
 using Archipelago.CultOfTheLamb.Patches;
 using Lamb.UI;
 using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Shares deaths with the rest of the multiworld.
-/// </summary>
-/// <remarks>
-/// A received death never touches a permadeath save: the game promotes it to Results.GameOver
-/// (UIDeathScreenOverlayController.cs:51), which deletes the save file (:404). Those saves
-/// still send.
-/// </remarks>
+// Shares deaths with the rest of the multiworld. A received death never kills a permadeath save,
+// because the game would delete the file (UIDeathScreenOverlayController.cs:51, :404). Those saves
+// still send.
 internal class DeathLinkService : IService
 {
     // Matches worlds/cult_of_the_lamb/options.py DeathLink.
@@ -28,7 +25,15 @@ internal class DeathLinkService : IService
     private readonly int mode;
     private readonly int cooldownSeconds;
     private readonly int faithLoss;
+    private readonly int amnesty;
     private readonly string slotName;
+
+    // Deaths forgiven since the last one was sent. Kept in this slot's data storage on the server,
+    // so it carries across sessions and machines without writing to the save.
+    private const string AmnestyKey = "cotl_death_link_amnesty";
+    private int deathsForgiven;
+    private bool amnestyLoaded;
+    private bool sentBeforeAmnestyLoaded;
 
     private Archipelago.MultiClient.Net.BounceFeatures.DeathLink.DeathLinkService link;
 
@@ -46,12 +51,14 @@ internal class DeathLinkService : IService
     private bool loggedDeferral;
 
     internal DeathLinkService(
-        ArchipelagoSession session, int mode, int cooldownSeconds, int faithLoss, string slotName)
+        ArchipelagoSession session, int mode, int cooldownSeconds, int faithLoss, int amnesty,
+        string slotName)
     {
         this.session = session;
         this.mode = mode;
         this.cooldownSeconds = cooldownSeconds;
         this.faithLoss = faithLoss;
+        this.amnesty = amnesty;
         this.slotName = slotName;
     }
 
@@ -67,10 +74,18 @@ internal class DeathLinkService : IService
         link.OnDeathLinkReceived += HandleReceived;
         DeathScreenPatch.OnPlayerKilled += HandleLocalDeath;
 
-        Log.LogInfo($"[AP] DeathLink active: mode {ModeName}"
-            + (mode == ModeClassic
-                ? $", {cooldownSeconds}s cooldown, {faithLoss} Faith per death."
-                : "."));
+        var line = $"[AP] DeathLink active: mode {ModeName}";
+        if (mode == ModeClassic)
+        {
+            line += $", {cooldownSeconds}s cooldown, {faithLoss} Faith per death";
+        }
+        if (amnesty > 0)
+        {
+            line += $", every {amnesty + 1} death(s) sent";
+        }
+        Log.LogInfo(line + ".");
+
+        LoadAmnestyCount();
     }
 
     public void Unregister()
@@ -96,8 +111,104 @@ internal class DeathLinkService : IService
             return;
         }
 
+        if (ForgiveThisDeath())
+        {
+            return;
+        }
+
         link?.SendDeathLink(new DeathLink(slotName, $"{slotName} died in a crusade."));
         Log.LogInfo("[AP] DeathLink: sent a death to the multiworld.");
+    }
+
+    // Counts this death against the amnesty. True means it is forgiven and not sent; the death
+    // that runs past the amnesty is sent and starts the count over.
+    private bool ForgiveThisDeath()
+    {
+        if (amnesty <= 0)
+        {
+            return false;
+        }
+
+        if (deathsForgiven < amnesty)
+        {
+            deathsForgiven++;
+            SaveAmnestyCount();
+            Log.LogInfo($"[AP] DeathLink: death forgiven by amnesty ({deathsForgiven} of {amnesty}), not sent.");
+            ApNotification.Show(
+                $"{ApColors.Tint("Death Link amnesty", ApColors.InfoHex)}: {deathsForgiven} of {amnesty} deaths forgiven",
+                NotificationBase.Flair.Positive,
+                ApColors.Info);
+            return true;
+        }
+
+        deathsForgiven = 0;
+        if (!amnestyLoaded)
+        {
+            sentBeforeAmnestyLoaded = true;
+        }
+
+        SaveAmnestyCount();
+        return false;
+    }
+
+    // The stored count arrives after Register, so deaths counted before then are added to it.
+    // A death sent before it arrives already reset the count, and the stored value is ignored.
+    private void LoadAmnestyCount()
+    {
+        if (amnesty <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            session.DataStorage[Scope.Slot, AmnestyKey].GetAsync<int?>().ContinueWith(task =>
+            {
+                if (task.Status != TaskStatus.RanToCompletion)
+                {
+                    MainThreadQueue.Enqueue(() => Log.LogWarning("[AP] DeathLink: couldn't read the amnesty count from the server, so it starts from 0 this session."));
+                    return;
+                }
+
+                var stored = task.Result ?? 0;
+                MainThreadQueue.Enqueue(() => ApplyLoadedAmnestyCount(stored));
+            });
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"[AP] DeathLink: couldn't read the amnesty count from the server, so it starts from 0 this session: {e.Message}");
+        }
+    }
+
+    private void ApplyLoadedAmnestyCount(int stored)
+    {
+        amnestyLoaded = true;
+        if (sentBeforeAmnestyLoaded)
+        {
+            return;
+        }
+
+        deathsForgiven = Math.Min(deathsForgiven + Math.Max(stored, 0), amnesty);
+        Log.LogInfo($"[AP] DeathLink: {deathsForgiven} of {amnesty} deaths already forgiven on this slot.");
+
+        // A death forgiven before the read arrived saved only its own count, so the server is
+        // behind until the total is written back.
+        if (deathsForgiven != stored)
+        {
+            SaveAmnestyCount();
+        }
+    }
+
+    private void SaveAmnestyCount()
+    {
+        try
+        {
+            session.DataStorage[Scope.Slot, AmnestyKey] = deathsForgiven;
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"[AP] DeathLink: couldn't save the amnesty count to the server: {e.Message}");
+        }
     }
 
     // Websocket thread, so nothing here may touch Unity.
@@ -137,18 +248,14 @@ internal class DeathLinkService : IService
     }
 
 #if AP_DEBUG_KEYS
-    /// <summary>
-    /// Feeds a death in as if the multiworld had sent one, through the real Accept path.
-    /// </summary>
+    // Feeds in a death as if the multiworld sent it, through the real Accept path.
     internal void SimulateReceivedDeath()
     {
         Accept("a debug key", "testing Death Link");
     }
 #endif
 
-    /// <summary>
-    /// Retries a death that arrived at a moment the player could not be killed.
-    /// </summary>
+    // Retries a death that arrived while the player couldn't be killed.
     internal void Tick()
     {
         if (deathPending)

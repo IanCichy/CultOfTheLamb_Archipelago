@@ -121,12 +121,6 @@ internal static class EquipmentPedestal
 
         ConfigureIcon(plinth, family, received);
 
-#if AP_DEBUG_KEYS
-        // Scaffolding from the placement pass. Fifty-odd lines per base entry is far too much for
-        // a normal build, and DebugActions.DumpPodiumsInScene is the on-demand version.
-        Describe(plinth, family);
-#endif
-
         return plinth;
     }
 
@@ -246,24 +240,6 @@ internal static class EquipmentPedestal
             }
         }
     }
-
-#if AP_DEBUG_KEYS
-    // Size, sorting and child layout. None of it is derivable from the decompile, and all of it
-    // was needed to place these. Kept for the next time the podium prefab changes shape
-    private static void Describe(GameObject plinth, EquipmentType family)
-    {
-        var renderers = plinth.GetComponentsInChildren<SpriteRenderer>(includeInactive: true);
-        Log.LogInfo($"[AP] Pedestal '{family}' at {plinth.transform.position} - "
-            + $"{renderers.Length} renderer(s).");
-
-        foreach (var renderer in renderers)
-        {
-            Log.LogInfo($"[AP]   {renderer.gameObject.name}: active {renderer.gameObject.activeInHierarchy}, "
-                + $"bounds {renderer.bounds.size}, layer '{SortingLayer.IDToName(renderer.sortingLayerID)}', "
-                + $"order {renderer.sortingOrder}, sprite '{renderer.sprite?.name}'");
-        }
-    }
-#endif
 
     // Removes every pedestal. Nothing persists, so this is the whole teardown
     internal static void Clear()

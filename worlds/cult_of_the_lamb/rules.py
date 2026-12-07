@@ -117,7 +117,9 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
         )
         return
 
-    track = BISHOP_LOCATIONS if world.options.goal == "bishops" else WITNESS_LOCATIONS
+    # early_narinder counts Bishops too. Once that many are dead the client opens the
+    # Gateway, and the Narinder fight behind it needs no item, so the count is the whole rule.
+    track = WITNESS_LOCATIONS if world.options.goal == "witnesses" else BISHOP_LOCATIONS
     required = world.options.required_count.value
     multiworld.completion_condition[player] = lambda state: sum(
         1 for location_name in track.values() if state.can_reach_location(location_name, player)

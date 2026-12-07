@@ -27,3 +27,19 @@ class TestDeathLinkTrueGenerates(CultOfTheLambTestBase):
     def test_slot_data_says_classic(self):
         slot_data = self.multiworld.worlds[1].fill_slot_data()
         self.assertEqual(slot_data["deathLink"], DeathLink.option_classic)
+
+
+class TestDeathLinkAmnestyDefault(CultOfTheLambTestBase):
+    options = {"death_link": True}
+
+    def test_amnesty_defaults_to_sending_every_death(self):
+        slot_data = self.multiworld.worlds[1].fill_slot_data()
+        self.assertEqual(slot_data["deathLinkAmnesty"], 0)
+
+
+class TestDeathLinkAmnestyInSlotData(CultOfTheLambTestBase):
+    options = {"death_link": True, "death_link_amnesty": 3}
+
+    def test_amnesty_reaches_the_client(self):
+        slot_data = self.multiworld.worlds[1].fill_slot_data()
+        self.assertEqual(slot_data["deathLinkAmnesty"], 3)

@@ -5,7 +5,7 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <VersionPrefix>0.10.0</VersionPrefix>
+    <VersionPrefix>0.10.1</VersionPrefix>
     <OutputPath>bin\$(Configuration)</OutputPath>
   </PropertyGroup>
 
@@ -23,6 +23,12 @@
     </PropertyGroup>
     <ZipDirectory SourceDirectory="bin/Build" DestinationFile="bin/zip/Archipelago_CultOfTheLamb-$(VersionPrefix)$(PackageSuffix).zip" Overwrite="true" />
   </Target>
+
+  <!-- Developer-only tools. Compiled only with AP_DEBUG_KEYS (set in Directory.Build.props.user),
+       so release builds contain none of them. -->
+  <ItemGroup Condition="!$(DefineConstants.Contains('AP_DEBUG_KEYS'))">
+    <Compile Remove="Console\Dev\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\APTarotCard.png" />

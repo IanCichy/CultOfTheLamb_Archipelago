@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.1
+
+### Added
+
+- New goal `early_narinder`: defeat `required_count` of the four Bishops and the Gateway
+  opens, then beat Narinder to win. Other regions still open etc..
+- `death_link_amnesty`: how many deaths are forgiven before one is sent. At 2, your
+  third death is sent, then the count starts over. Deaths from other players are not impacted.
+
+### Changed
+
+- The presets now set their region items, Divine Inspiration mode and cosmetics outright, so
+  they no longer change when a default does. Short Session and First Seed unlock all follower
+  forms and decorations, Long Haul makes them checks, and Chaos does both.
+- Updated Divine Inspiration Shuffle notes.
+
+### Fixed
+
+- Preaching while disconnected could open the sermon upgrade tree with nothing left to pick and
+  no way out of that menu. The back button now closes it, and the sermon check still sends
+  when you reconnect.
+
 ## 0.10.0
 
 ### Before you update

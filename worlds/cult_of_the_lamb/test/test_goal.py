@@ -165,3 +165,112 @@ class TestDuplicateRegionItemCountsOnce(GoalTestBase):
         self.assertTrue(self.world.has_domains(state, 1))
         self.assertFalse(self.world.has_domains(state, 2))
 
+
+
+class TestEarlyNarinderGoal(GoalTestBase):
+    """Goal 3. The client opens the Gateway once required_count Bishops are dead, and Narinder
+    needs no item, so the logic is the Bishops goal's count with the same required_count."""
+
+    options = {
+        "goal": "early_narinder",
+        "required_count": 2,
+        "region_access_order": "randomized",
+    }
+
+    def test_not_complete_with_nothing(self):
+        """The free first region gives one Bishop, which is short of two."""
+        self.assertFalse(self.completion(self.empty_state()))
+
+    def test_complete_with_required_count_regions(self):
+        state = self.empty_state()
+        state.collect(self.get_item_by_name(self.world.domain_items()[0]), prevent_sweep=True)
+        state.update_reachable_regions(1)
+        self.assertTrue(self.completion(state))
+
+    def test_slot_data_carries_goal_and_count(self):
+        """The client switches on goal 3 and reads requiredCount as the Gateway threshold."""
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual(slot_data["goal"], 3)
+        self.assertEqual(slot_data["requiredCount"], 2)
+
+    def test_no_narinder_location(self):
+        self.assertEqual(
+            [name for name in self.location_names if "Narinder" in name], []
+        )
+
+    def test_does_not_reach_all_bishops(self):
+        """Two real kills never open Woolhaven, since the skipped Bishops are not recorded."""
+        self.assertFalse(self.world.goal_reaches_all_bishops)
+
+
+class TestEarlyNarinderOneBishop(GoalTestBase):
+    options = {
+        "goal": "early_narinder",
+        "required_count": 1,
+        "region_access_order": "randomized",
+    }
+
+    def test_complete_with_the_free_region(self):
+        self.assertTrue(self.completion(self.empty_state()))
+
+
+class TestEarlyNarinderAllFour(GoalTestBase):
+    """At 4 it is the Narinder goal in all but name, Woolhaven included."""
+
+    options = {
+        "goal": "early_narinder",
+        "required_count": 4,
+        "region_access_order": "randomized",
+    }
+
+    def test_three_regions_is_not_enough(self):
+        state = self.empty_state()
+        for name in self.world.domain_items()[:len(BISHOP_LOCATIONS) - 2]:
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
+        state.update_reachable_regions(1)
+        self.assertFalse(self.completion(state))
+
+    def test_complete_with_all_regions(self):
+        state = self.empty_state()
+        for name in self.world.domain_items():
+            state.collect(self.get_item_by_name(name), prevent_sweep=True)
+        state.update_reachable_regions(1)
+        self.assertTrue(self.completion(state))
+
+    def test_reaches_all_bishops(self):
+        self.assertTrue(self.world.goal_reaches_all_bishops)
+
+
+class TestEarlyNarinderWoolhaven(GoalTestBase):
+    """Woolhaven's cards drop below four Bishops, exactly as on the Bishops goal."""
+
+    options = {
+        "goal": "early_narinder",
+        "required_count": 3,
+        "include_woolhaven": True,
+    }
+
+    def test_generates_without_woolhaven_cards(self):
+        self.assertFalse(self.world.goal_reaches_all_bishops)
+
+
+class TestEarlyNarinderUngated(GoalTestBase):
+    options = {"goal": "early_narinder", "required_count": 4, "region_access_order": "all_unlocked"}
+
+    def test_complete_immediately(self):
+        self.assertTrue(self.completion(self.empty_state()))
+
+
+class TestEarlyNarinderProgressive(TestEarlyNarinderGoal):
+    options = dict(TestEarlyNarinderGoal.options, region_access_items="progressive")
+
+
+class TestGoalValuesUnchanged(GoalTestBase):
+    """Saved YAMLs and the client both use these numbers, so they must never move."""
+
+    def test_values(self):
+        from ..options import Goal
+        self.assertEqual(Goal.option_bishops, 0)
+        self.assertEqual(Goal.option_witnesses, 1)
+        self.assertEqual(Goal.option_narinder, 2)
+        self.assertEqual(Goal.option_early_narinder, 3)

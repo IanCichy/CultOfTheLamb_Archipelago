@@ -275,10 +275,15 @@ public partial class ArchipelagoClient
         {
             requiredCount = Convert.ToInt32(requiredCountObj);
         }
-        Log.LogInfo(goal == GoalService.GoalNarinder
-            ? "[AP] Goal: narinder (required count does not apply)."
-            : $"[AP] Goal: {(goal == GoalService.GoalWitnesses ? "witnesses" : "bishops")}, "
-                + $"required: {requiredCount}");
+        var goalText = goal switch
+        {
+            GoalService.GoalNarinder => "narinder (required count does not apply)",
+            GoalService.GoalEarlyNarinder =>
+                $"early_narinder, {requiredCount} Bishop(s) open the Gateway",
+            GoalService.GoalWitnesses => $"witnesses, required: {requiredCount}",
+            _ => $"bishops, required: {requiredCount}",
+        };
+        Log.LogInfo($"[AP] Goal: {goalText}.");
 
         ConnectedPlayerName = session.Players.GetPlayerName(session.ConnectionInfo.Slot);
 
@@ -365,6 +370,7 @@ public partial class ArchipelagoClient
                 deathLinkMode,
                 (int)SlotData.GetLong(successResult.SlotData, "deathLinkCooldown"),
                 (int)SlotData.GetLong(successResult.SlotData, "deathLinkFaithLoss"),
+                (int)SlotData.GetLong(successResult.SlotData, "deathLinkAmnesty"),
                 session.Players.GetPlayerAlias(session.ConnectionInfo.Slot) ?? "Someone");
             DeathLinkService.Register();
         }

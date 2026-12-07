@@ -43,7 +43,7 @@ from .rules import set_rules
 # Sent in slot data and logged by the client next to its own version, so a player's log says which
 # apworld built the seed. It is not enforced. A mismatch is something to notice while reading a
 # log, not a reason to refuse a connection. Keep in step with ArchipelagoPlugin.PluginVersion.
-MOD_VERSION = "0.10.0"
+MOD_VERSION = "0.10.1"
 
 
 class CultOfTheLambWeb(WebWorld):
@@ -56,6 +56,9 @@ class CultOfTheLambWeb(WebWorld):
     #
     # None of these turn Woolhaven on. A preset is a blind pick from a dropdown, and the DLC is
     # the one option that makes a seed unbeatable for the player who guesses wrong.
+    #
+    # Each one names its region items, Divine Inspiration mode and cosmetics outright. A preset
+    # only overrides what it names, so anything left out follows the defaults when they change.
     options_presets = {
         # Vanilla region order and no traps, but every randomizer left on: the point of a first
         # seed is trading items with the room, so trimming those would make a duller game rather
@@ -80,6 +83,9 @@ class CultOfTheLambWeb(WebWorld):
             "broom_checks": False,
             "trap_percentage": 0,
             "fast_build": True,
+            # Cosmetic only, and a first seed is about the items that change how you play
+            "follower_forms": "unlock_all",
+            "decorations": "unlock_all",
         },
         # ~130 locations rather than the default 218. Tarot and broom go, and curated_checks is
         # the only way to shorten Divine Inspiration, which is the biggest block by far.
@@ -87,6 +93,7 @@ class CultOfTheLambWeb(WebWorld):
             "goal": "bishops",
             "required_count": 2,
             "region_access_order": "randomized_safe_start",
+            "region_access_items": "named",
             "divine_inspiration_mode": "curated_checks",
             "divine_inspiration_checks": 20,
             "divine_inspiration_devotion_cap": 50,
@@ -95,12 +102,16 @@ class CultOfTheLambWeb(WebWorld):
             "tarot_shop_checks": False,
             "broom_checks": False,
             "fast_build": True,
+            # No extra checks, so the session stays short
+            "follower_forms": "unlock_all",
+            "decorations": "unlock_all",
         },
         # Every block on, traps left at the default 5%, and the caps loosened rather than
         # removed. Uncapped is roughly 24,000 Devotion and ~150 sermons.
         "Long Haul": {
             "goal": "narinder",
             "region_access_order": "randomized",
+            "region_access_items": "named",
             "divine_inspiration_mode": "checks_and_points",
             "divine_inspiration_devotion_cap": 150,
             "sermon_xp_cap": 40,
@@ -114,6 +125,8 @@ class CultOfTheLambWeb(WebWorld):
             "follower_milestone_checks": True,
             "tarot_shop_checks": True,
             "fast_build": True,
+            "follower_forms": "checks",
+            "decorations": "checks",
         },
         # The tree unlocks itself in a shuffled order, you start with three random cards, and
         # one filler in five is a trap. Also the longest goal short of Narinder: four Witnesses means
@@ -122,6 +135,7 @@ class CultOfTheLambWeb(WebWorld):
             "goal": "witnesses",
             "required_count": 4,
             "region_access_order": "randomized",
+            "region_access_items": "named",
             "divine_inspiration_mode": "checks_and_techs",
             "divine_inspiration_shuffle": "true_random",
             "divine_inspiration_devotion_cap": 70,
@@ -130,6 +144,8 @@ class CultOfTheLambWeb(WebWorld):
             "starting_tarot_pool": "any",
             "trap_percentage": 20,
             "fast_build": True,
+            "follower_forms": "checks_plus_free",
+            "decorations": "checks_plus_free",
         },
     }
 
@@ -556,6 +572,8 @@ class CultOfTheLambWorld(World):
         """
         if self.options.goal == "narinder":
             return True
+        # early_narinder lands here too. Its client opens the Gateway without recording
+        # the skipped Bishops as beaten, so the shrine still counts only real kills.
         return self.options.required_count.value >= len(REGION_NAMES)
 
     @property
@@ -739,6 +757,7 @@ class CultOfTheLambWorld(World):
             "deathLink": self.options.death_link.value,
             "deathLinkCooldown": self.options.death_link_cooldown.value,
             "deathLinkFaithLoss": self.options.death_link_faith_loss.value,
+            "deathLinkAmnesty": self.options.death_link_amnesty.value,
 
             # Off means hold every achievement back. The client defaults to the game's own
             # behaviour when this key is missing, so older seeds are unaffected.
