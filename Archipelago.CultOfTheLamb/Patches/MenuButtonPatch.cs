@@ -9,22 +9,12 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Puts an "Archipelago" entry in the pause menu and the main menu.
-/// </summary>
-/// <remarks>
-/// Both menus wire their buttons the same way in their own Start(), a serialized MMButton per
-/// entry with an onClick listener, so a clone of an existing button is the cheapest correct way
-/// to add one. A clone inherits the prefab's styling, layout and hover behavior.
-///
-/// The pause menu is the one that matters: it's the only entry point guaranteed to be at a
-/// loaded save, which is the only place connecting can finish (see ApPanelBase.HasLoadedSave).
-/// The main menu one is a convenience for entering details early.
-/// </remarks>
+// Clones an existing menu button so the entry inherits the prefab's styling and hover behavior.
+// The pause menu entry is the one that matters, since connecting can only finish at a loaded save
+// (ApPanelBase.HasLoadedSave).
 [HarmonyPatch]
 internal static class MenuButtonPatch
 {
-    // Raised when the player picks Archipelago from either menu
     internal static event Action OnArchipelagoButtonPressed;
 
     private const string ButtonName = "ArchipelagoButton";
@@ -36,14 +26,11 @@ internal static class MenuButtonPatch
     private static readonly AccessTools.FieldRef<MainMenu, Button> SettingsButtonField =
         AccessTools.FieldRefAccess<MainMenu, Button>("_settingsButton");
 
-    // Twitch Settings is the donor because it's the closest thing the game already has to
-    // what we're adding, a connection to an outside service, so it both looks right and sits
-    // in the right part of the list
+    // Twitch Settings is the donor because it is also a connection to an outside service
     [HarmonyPatch(typeof(UIPauseMenuController), "Start")]
     [HarmonyPostfix]
     private static void PauseMenu_Start_Postfix(UIPauseMenuController __instance)
     {
-        // Twitch Settings carries a glyph beside its label, so the clone gets ours.
         TryAddButton(() => TwitchButtonField(__instance), "pause menu", donorHasGlyph: true);
     }
 
@@ -51,16 +38,12 @@ internal static class MenuButtonPatch
     [HarmonyPostfix]
     private static void MainMenu_Start_Postfix(MainMenu __instance)
     {
-        // The main menu is text-only, so no button there has a glyph to replace.
         TryAddButton(() => SettingsButtonField(__instance), "main menu", donorHasGlyph: false);
     }
 
-    // Never lets a UI failure take a menu down with it. A thrown exception in a Start postfix
-    // leaves the menu half-initialized, which is a far worse outcome than a missing button.
-    //
-    // The donor arrives as a delegate so that resolving it happens inside this try. The field refs
-    // above are static readonly AccessTools handles, which throw from the type initialiser when the
-    // game renames a field, and evaluating one as an argument put that throw in the game's Start.
+    // A throw in a Start postfix leaves the menu half-initialized. The donor is a delegate so the
+    // field refs, which throw from the type initializer if the game renames a field, resolve
+    // inside this try.
     private static void TryAddButton(Func<Button> donor, string where, bool donorHasGlyph)
     {
         try
@@ -87,8 +70,7 @@ internal static class MenuButtonPatch
             return;
         }
 
-        // Start can run again on a menu that was rebuilt, and a second button would be worse
-        // than none.
+        // Start can run again on a rebuilt menu
         if (parent.Find(ButtonName) != null)
         {
             return;
@@ -98,10 +80,8 @@ internal static class MenuButtonPatch
         clone.name = ButtonName;
         clone.SetActive(true);
 
-        // Directly below the donor, so it reads as belonging to the same group.
         clone.transform.SetSiblingIndex(donor.transform.GetSiblingIndex() + 1);
 
-        // The clone carries the donor's listeners, which would open Twitch settings.
         var button = clone.GetComponent<Button>();
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(() => OnArchipelagoButtonPressed?.Invoke());
@@ -115,13 +95,8 @@ internal static class MenuButtonPatch
         Log.LogInfo($"[AP] Added the Archipelago button to the {where}.");
     }
 
-    // Swaps the donor's glyph for the AP logo. Matched on the existing sprite's name, not by
-    // object name or child index, because a menu button is several Images deep and replacing the
-    // wrong one wipes its background.
-    //
-    // A weaker handle than the FieldRefAccess used elsewhere here, since a sprite name survives
-    // neither an art pass nor a rename. So finding nothing is a warning. The caller said there
-    // was a glyph, and its absence means this needs revisiting
+    // Matched on the sprite name because a button is several Images deep and replacing the wrong
+    // one wipes its background. A sprite name breaks on any art rename, so a miss warns.
     private static void SetIcon(GameObject button, string where)
     {
         var icon = ApAssets.IconSprite();
@@ -144,8 +119,6 @@ internal static class MenuButtonPatch
             }
 
             image.sprite = icon;
-            // The AP logo isn't the same shape as the glyph it replaces, and the slot it sits
-            // in was sized for that one.
             image.preserveAspect = true;
             replacedAny = true;
         }
@@ -157,11 +130,8 @@ internal static class MenuButtonPatch
         }
     }
 
-    // Names the button, and stops the game renaming it back.
-    //
-    // Every menu label carries an I2 Localize component that rewrites its text from a term on
-    // enable and on any language change. Setting .text alone works until the first of those,
-    // then silently reverts, so the components have to go first
+    // Every menu label has an I2 Localize component that rewrites its text on enable and on any
+    // language change, so the components have to go before .text is set.
     internal static void SetLabel(GameObject button, string label)
     {
         foreach (var localize in button.GetComponentsInChildren<Localize>(true))

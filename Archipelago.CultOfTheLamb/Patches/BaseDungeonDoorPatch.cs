@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// Holds AP-locked region doors shut.
+// Holds AP-locked region doors shut.
 [HarmonyPatch(typeof(Interaction_BaseDungeonDoor))]
 internal static class BaseDungeonDoorPatch
 {
@@ -16,9 +16,8 @@ internal static class BaseDungeonDoorPatch
     [HarmonyPrefix]
     private static void OnEnableInteraction_Prefix(Interaction_BaseDungeonDoor __instance)
     {
-        // A throw here would propagate into the door's own enable path and leave it half set up.
-        // Note the fallback is weak: a failed re-lock leaves Unlocked true, and OpenDoor then
-        // opens the physical collider, so the OnInteract guard below never runs.
+        // A throw here would leave the door half set up. A failed re-lock leaves Unlocked true,
+        // and OpenDoor then opens the collider, so the OnInteract guard below never runs.
         try
         {
             ReLock(__instance);
@@ -48,7 +47,6 @@ internal static class BaseDungeonDoorPatch
         }
     }
 
-    // Returns false to skip the original, so the open ritual never starts.
     [HarmonyPatch("OnInteract")]
     [HarmonyPrefix]
     private static bool OnInteract_Prefix(Interaction_BaseDungeonDoor __instance)
@@ -59,8 +57,7 @@ internal static class BaseDungeonDoorPatch
         }
         catch (Exception e)
         {
-            // True can open a region Archipelago still has locked, which is a logic hole. False
-            // would make the door permanently uninteractable, which is worse.
+            // A logic hole beats a door that can never be used again
             Log.LogWarning($"[AP] Couldn't tell whether a region door is locked, so the vanilla "
                 + $"interaction stands: {e}");
             return true;
@@ -76,7 +73,6 @@ internal static class BaseDungeonDoorPatch
 
         Log.LogInfo($"[AP] Blocked opening {__instance.Location} - locked by Archipelago.");
 
-        // Replicate the default game cue for an unmet requirement
         AudioManager.Instance?.PlayOneShot("event:/ui/negative_feedback", __instance.transform.position);
 
         // Throttled since the interact button can be mashed
@@ -93,7 +89,7 @@ internal static class BaseDungeonDoorPatch
     }
 
     // The default label shows the follower cost, which makes a sealed door look like it just
-    // needs more followers. A door with SacrificeFollowerLevel set reads differently again.
+    // needs more followers.
     [HarmonyPatch(nameof(Interaction_BaseDungeonDoor.GetLabel))]
     [HarmonyPostfix]
     private static void GetLabel_Postfix(Interaction_BaseDungeonDoor __instance)

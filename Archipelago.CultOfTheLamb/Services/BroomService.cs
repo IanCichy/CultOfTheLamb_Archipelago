@@ -3,22 +3,15 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Sends a check for each broom level earned by sweeping
-/// </summary>
-/// <remarks>
-/// <c>DataManager.ChoreXPLevel</c> is save persisted, so the Nth level is the Nth check.
-///
-/// The counter is incremented in two places (PlayerChoreXPBarController:62 and :234 solo and co-op)
-/// checking it catches sweeping done while disconnected and will re-send any checks that were missed.
-/// </remarks>
+// DataManager.ChoreXPLevel is save-persisted, so the Nth broom level is the Nth check. Reading it
+// rather than hooking its two increments (PlayerChoreXPBarController:62 and :234) also catches
+// sweeping done while disconnected.
 internal class BroomService : IService
 {
     private readonly ArchipelagoSession session;
     private readonly long locationBaseId;
     private readonly int locationCount;
 
-    // Highest level reported
     private int sentUpTo;
 
     internal BroomService(ArchipelagoSession session, long locationBaseId, int locationCount)
@@ -50,7 +43,6 @@ internal class BroomService : IService
             return;
         }
 
-        // Send everything up to the current level
         var ids = new long[level];
         for (var i = 0; i < level; i++)
         {

@@ -11,7 +11,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
 {
     private readonly ArchipelagoClient client;
 
-    // The BepInEx config is where these are remembered between sessions
     private readonly ConfigEntry<string> serverEntry;
     private readonly ConfigEntry<int> portEntry;
     private readonly ConfigEntry<string> slotEntry;
@@ -22,7 +21,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
     private string slot;
     private string password;
 
-    // Any fixed number other windows won't use
     protected override int WindowId => 0x0AA7E1;
 
     protected override string Title => "Archipelago";
@@ -33,8 +31,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
     private GUIStyle errorStyle;
     private GUIStyle selectedButtonStyle;
 
-    // Controller state. The highlight only shows once a controller is used, so mouse players
-    // never see it.
+    // The highlight only shows once a controller is used
     private int selected;
     private bool showSelection;
     private bool stickHeld;
@@ -124,7 +121,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
             GUI.enabled = buttons[i].Enabled;
             var isSelected = showSelection && i == selected;
 
-            // A tint over the normal button, so the shape and corners stay the same
             GUI.backgroundColor = isSelected ? new Color(1f, 0.15f, 0.15f) : Color.white;
             var style = isSelected ? selectedButtonStyle : GUI.skin.button;
 
@@ -144,8 +140,8 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         GUI.DragWindow(new Rect(0f, 0f, window.width, 24f));
     }
 
-    // Left and right pick a button and confirm presses it. Typing still needs a keyboard, but a
-    // controller player can connect and disconnect with details entered earlier.
+    // Typing still needs a keyboard, but a controller player can connect and disconnect with
+    // details entered earlier.
     protected override void OnTick()
     {
         if (Time.unscaledTime < ignoreControllerUntil)
@@ -188,7 +184,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
 
     private bool SaveWarningUp => client.SaveWarning != null && !client.Connecting;
 
-    // One list for the mouse and the controller, so they can't disagree about what's enabled
     private PanelButton[] Buttons()
     {
         if (SaveWarningUp)
@@ -204,8 +199,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
             };
         }
 
-        // Only an attempt in flight blocks Connect. A pending retry doesn't, so pressing it
-        // retries straight away instead of waiting out the backoff.
+        // A pending retry doesn't block Connect, so pressing it skips the backoff
         var canConnect = !client.Connecting && HasLoadedSave() && slot.Trim().Length > 0;
 
         return new[]
@@ -233,8 +227,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         return result;
     }
 
-    // In-progress states win over the last error, so a retry doesn't flash the old failure.
-    // The attempt number shows it's still trying during a long backoff.
+    // In-progress states win over the last error, so a retry doesn't flash the old failure
     private string StatusText()
     {
         if (client.IsConnected)
@@ -258,7 +251,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
             return "Not connected.";
         }
 
-        // Can be a whole exception. The log has the full text.
         var error = client.LastError;
         if (error.Length > 140)
         {
@@ -268,7 +260,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         return $"Not connected. {error}";
     }
 
-    // Saved before connecting, not after, so a typo is still there to fix when it fails
+    // Saved before connecting so a typo is still there to fix when it fails
     private void SaveAndConnect()
     {
         serverEntry.Value = server.Trim();
@@ -279,7 +271,6 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         ArchipelagoConsoleCommand.Connect(server.Trim(), ParsePort(), slot.Trim(), password);
     }
 
-    // Not a number falls back to the last saved port
     private int ParsePort() => int.TryParse(port, out var parsed) ? parsed : portEntry.Value;
 
     private void EnsureStyles()

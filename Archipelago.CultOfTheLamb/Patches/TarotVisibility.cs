@@ -5,27 +5,17 @@ using Lamb.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Shows your Archipelago cards to the in-run draw pool and the collection screen while keeping
-/// them out of PlayerFoundTrinkets everywhere else. See ManagedCollection for why.
-///
-/// Both patches lend the cards to the list for one call and take them back after. Lending rather
-/// than editing the result keeps the game's own filtering intact.
-///
-/// Every other reader is left alone deliberately. Completion percentage and the all-tarots
-/// achievement read low while connected and correct themselves on disconnect, and that
-/// achievement writes a permanent unlock, which is the thing this class exists to prevent.
-/// </summary>
+// Lends Archipelago cards to PlayerFoundTrinkets for one call so the draw pool and collection
+// screen see them, keeping the game's own filtering intact (see ManagedCollection for why). Other
+// readers are left alone on purpose, since the all-tarots achievement writes a permanent unlock.
 internal static class TarotVisibility
 {
-    // The cards Archipelago has granted. Set by TarotService while connected, and null the rest
-    // of the time, which leaves the game entirely alone
+    // Set by TarotService while connected, null otherwise
     internal static Func<IEnumerable<TarotCards.Card>> GrantedCards;
 
-    // Returns exactly the cards it added, so Take removes those and nothing else, or null when
-    // there was nothing to lend. Catching here rather than in the prefixes means a partial
-    // failure still hands back whatever did get added: a card left on loan is a permanent unlock
-    // in the save.
+    // Returns exactly the cards it added, so Take removes only those. Catching here means a
+    // partial failure still hands back what was added, since a card left on loan is a permanent
+    // unlock in the save.
     private static List<TarotCards.Card> Lend()
     {
         List<TarotCards.Card> lent = null;
@@ -46,7 +36,6 @@ internal static class TarotVisibility
 
             foreach (var card in granted)
             {
-                // Already there means it isn't ours to take back out again.
                 if (found.Contains(card))
                 {
                     continue;
@@ -72,8 +61,6 @@ internal static class TarotVisibility
             return;
         }
 
-        // Logged as an error, not a warning: anything still on loan here is now a permanent
-        // unlock in the player's save.
         try
         {
             var found = DataManager.Instance?.PlayerFoundTrinkets;
@@ -94,11 +81,7 @@ internal static class TarotVisibility
         }
     }
 
-    /// <summary>
-    /// The in-run draw pool, meaning what a pedestal or shrine offers mid-crusade. This is the
-    /// one place where getting it wrong is a gameplay bug. Miss it and Archipelago's cards
-    /// never show up.
-    /// </summary>
+    // The in-run draw pool that pedestals and shrines offer from mid-crusade
     [HarmonyPatch(typeof(TarotCards), nameof(TarotCards.GetUnusedFoundTrinkets))]
     internal static class DrawPool
     {
@@ -108,8 +91,7 @@ internal static class TarotVisibility
             __state = Lend();
         }
 
-        // A finalizer rather than a postfix, so it still runs if the original throws. Cards
-        // left on loan would silently become permanent unlocks.
+        // A finalizer so it still runs if the original throws
         [HarmonyFinalizer]
         private static void Finalizer(List<TarotCards.Card> __state)
         {
@@ -117,10 +99,7 @@ internal static class TarotVisibility
         }
     }
 
-    /// <summary>
-    /// The collection screen, which reads PlayerFoundTrinkets directly and through
-    /// TarotCards.IsUnlocked, so lending for the length of the build lights up our cards.
-    /// </summary>
+    // The collection screen reads PlayerFoundTrinkets directly and through TarotCards.IsUnlocked
     [HarmonyPatch(typeof(UITarotCardsMenuController), "OnShowStarted")]
     internal static class CollectionScreen
     {

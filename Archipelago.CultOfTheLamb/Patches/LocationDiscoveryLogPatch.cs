@@ -3,13 +3,8 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Debug only. Records what unlocks each hub, which the decompile cannot answer.
-/// </summary>
-/// <remarks>
-/// The reveals are wired in scene data, so there is no C# call site to read. This logs what was
-/// discovered and where the player was standing.
-/// </remarks>
+// Debug only. Records what unlocks each hub, which the decompile cannot answer: the reveals are
+// wired in scene data, so there is no C# call site to read.
 [HarmonyPatch(typeof(DataManager), nameof(DataManager.DiscoverLocation))]
 internal static class LocationDiscoveryLogPatch
 {
@@ -26,13 +21,8 @@ internal static class LocationDiscoveryLogPatch
     }
 }
 
-/// <summary>
-/// Debug only. Reports when a one-off NPC room is armed for the run about to start.
-/// </summary>
-/// <remarks>
-/// These are the rooms that reveal the hubs. Logged at run setup, so the log shows which run
-/// armed which room.
-/// </remarks>
+// Debug only. Reports when a one-off NPC room is armed for the run about to start. These are the
+// rooms that reveal the hubs, logged at run setup so the log shows which run armed which room.
 [HarmonyPatch(typeof(DataManager), nameof(DataManager.SetNewRun))]
 internal static class SpecialRoomArmedLogPatch
 {

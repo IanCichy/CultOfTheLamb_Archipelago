@@ -2,19 +2,11 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Sends a check for each of the first N Followers recruited.
-/// </summary>
-/// <remarks>
-/// FollowerManager.OnFollowerAdded is the single funnel and a public static event, so no Harmony
-/// patch is needed. FollowerRecruit.OnRecruitFinalised is the wrong hook: it fires mid animation,
-/// before the Follower is in the list, so the count sticks one behind.
-///
-/// The count is derived from save state rather than tallied in session, so it survives reconnects
-/// and catches up recruits made while disconnected. It counts Followers ever recruited rather
-/// than the current flock, so a plague or a sacrifice spree can't make a passed milestone
-/// unreachable. Every check up to the current count is re-sent each time.
-/// </remarks>
+// Sends a check for each of the first N Followers recruited. FollowerManager.OnFollowerAdded is
+// the single funnel and a public static event, so no Harmony patch is needed.
+// FollowerRecruit.OnRecruitFinalised is the wrong hook: it fires mid animation, before the
+// Follower is in the list, so the count sticks one behind. The count comes from save state, so it
+// survives reconnects and catches up recruits made while disconnected.
 internal class FollowerMilestoneService : IService
 {
     private readonly ArchipelagoSession session;
@@ -47,8 +39,8 @@ internal class FollowerMilestoneService : IService
         SendChecksUpTo(CountEverRecruited());
     }
 
-    // Backstop for the paths that write Followers directly instead of going through
-    // AddFollower, so OnFollowerAdded never fires. CheatConsole does this, save migration may
+    // Backstop for the paths that write Followers directly instead of going through AddFollower,
+    // so OnFollowerAdded never fires. CheatConsole does this.
     internal void Tick()
     {
         var recruited = CountEverRecruited();
@@ -59,8 +51,7 @@ internal class FollowerMilestoneService : IService
     }
 
     // Living flock plus the dead. Followers_Recruit is excluded because it is the queue of
-    // Followers not yet indoctrinated, and indoctrination is what makes one count. Counting
-    // the dead keeps a plague or a sacrifice spree from making a passed milestone unreachable
+    // Followers not yet indoctrinated, and the dead count so a plague can't strand a milestone.
     private static int CountEverRecruited()
     {
         var dataManager = DataManager.Instance;
@@ -74,7 +65,6 @@ internal class FollowerMilestoneService : IService
         return living + dead;
     }
 
-    // Highest milestone already sent, so polling stays quiet when nothing changed
     private int highestSent;
 
     private void SendChecksUpTo(int recruited)
@@ -102,9 +92,8 @@ internal class FollowerMilestoneService : IService
             + $"dead {DataManager.Instance?.Followers_Dead?.Count ?? 0}) "
             + $"- sending milestone checks 1-{highest}.");
 
-        // The full 1..N range every time: CheckSender drops whatever the server
-        // already has, so this can stay a blunt re-derivation without re-announcing old
-        // milestones on connect.
+        // The full 1..N range every time. CheckSender drops whatever the server already has, so
+        // this can stay a blunt re-derivation without re-announcing old milestones on connect.
         CheckSender.Send(session, checkIds);
     }
 }

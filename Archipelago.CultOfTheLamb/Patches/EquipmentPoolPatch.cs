@@ -3,46 +3,31 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Restricts what weapons and curses the game may offer, and reports what the player equipped.
-/// </summary>
-/// <remarks>
-/// The save data is never touched, unlike TarotService. Emptying WeaponPool withholds nothing:
-/// GetRandomWeaponInPool opens with a ladder that hands over the first weapon you don't own on
-/// the first floor of every run, so a revoked weapon is force-fed straight back. Leaving the
-/// pool alone also keeps three count-sensitive checks honest (Interaction_Chest's second podium,
-/// BiomeGenerator's weapon room, AccessibilitySettings' Force Weapon control).
-///
-/// All six hooks are null unless a session sets them.
-/// </remarks>
+// The save data is never touched, unlike TarotService. Emptying WeaponPool withholds nothing:
+// GetRandomWeaponInPool opens with a ladder that hands over the first weapon you don't own on the
+// first floor of every run, so a revoked weapon is force-fed straight back. Leaving the pool alone
+// also keeps three count-sensitive checks honest (Interaction_Chest's second podium,
+// BiomeGenerator's weapon room, AccessibilitySettings' Force Weapon control).
 internal static class EquipmentPoolPatch
 {
-    // Given the weapon the game chose, the one it's allowed to hand over. Set by
-    // EquipmentPoolService while connected with weapon randomization on
+    // Given the weapon the game chose, the one it's allowed to hand over
     internal static Func<EquipmentType, EquipmentType> SubstituteWeapon;
 
-    // The curse-side counterpart
     internal static Func<EquipmentType, EquipmentType> SubstituteCurse;
 
     // How many different weapons the seed can offer. Read by PodiumTypeBalancePatch
     internal static Func<int> WeaponOfferCount;
 
-    // The curse-side counterpart
     internal static Func<int> CurseOfferCount;
 
     // Called when a weapon is equipped, which is what sends its check
     internal static Action<EquipmentType> WeaponEquipped;
 
-    // The curse-side counterpart
     internal static Action<EquipmentType> CurseEquipped;
 
-    /// <summary>
-    /// Every weapon podium, chest and choice room in the game.
-    /// </summary>
-    /// <remarks>
-    /// A postfix, because the original carries legendary gating, the Fervour lockout,
-    /// ForcedStartingWeapon, the Cowboy fleece branch, and the Force Weapon setting.
-    /// </remarks>
+    // Every weapon podium, chest and choice room in the game. A postfix, because the original
+    // carries legendary gating, the Fervour lockout, ForcedStartingWeapon, the Cowboy fleece
+    // branch, and the Force Weapon setting.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.GetRandomWeaponInPool))]
     internal static class WeaponSelection
     {
@@ -59,7 +44,6 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    /// <summary>The same three interactions, curse side.</summary>
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.GetRandomCurseInPool))]
     internal static class CurseSelection
     {
@@ -76,11 +60,9 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    /// <summary>
-    /// The one site that indexes WeaponPool directly rather than going through
-    /// GetRandomWeaponInPool (FoundItemPickUp.cs:118). The sprite has to be reassigned too,
-    /// since GetWeapon sets it from TypeOfWeapon before returning.
-    /// </summary>
+    // The one site that indexes WeaponPool directly rather than going through
+    // GetRandomWeaponInPool (FoundItemPickUp.cs:118). The sprite has to be reassigned too, since
+    // GetWeapon sets it from TypeOfWeapon before returning.
     [HarmonyPatch(typeof(FoundItemPickUp), "GetWeapon")]
     internal static class FoundWeapon
     {
@@ -104,7 +86,7 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    /// <summary>The curse-side counterpart (FoundItemPickUp.cs:148).</summary>
+    // The curse-side counterpart (FoundItemPickUp.cs:148).
     [HarmonyPatch(typeof(FoundItemPickUp), "GetCurse")]
     internal static class FoundCurse
     {
@@ -128,8 +110,7 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    // Swallows a missing sprite rather than throwing. GetEquipmentData reads a ScriptableObject,
-    // and a wrong icon beats an exception inside a pickup's setup
+    // Swallows a missing sprite, since a wrong icon beats an exception inside a pickup's setup
     private static void RefreshSprite(FoundItemPickUp pickup, EquipmentType type)
     {
         try
@@ -146,14 +127,9 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    /// <summary>
-    /// Equipping a weapon. This is the funnel every route ends at, including FoundItemPickUp.
-    /// </summary>
-    /// <remarks>
-    /// This sends the check, not the four sites that add to WeaponPool. Those bypass
-    /// DataManager.AddWeapon so OnWeaponUnlocked never fires, and on an established save the
-    /// pool already holds every weapon, so "first added to the pool" can never happen again.
-    /// </remarks>
+    // The funnel every equip route ends at, including FoundItemPickUp. This sends the check, not
+    // the four sites that add to WeaponPool: those bypass DataManager.AddWeapon so
+    // OnWeaponUnlocked never fires, and on an established save the pool already holds everything.
     [HarmonyPatch(typeof(PlayerWeapon), nameof(PlayerWeapon.SetWeapon))]
     internal static class WeaponEquip
     {
@@ -164,7 +140,6 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    /// <summary>The curse-side counterpart.</summary>
     [HarmonyPatch(typeof(PlayerSpells), nameof(PlayerSpells.SetSpell))]
     internal static class CurseEquip
     {

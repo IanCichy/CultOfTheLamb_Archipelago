@@ -9,13 +9,12 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// The F9 state dump, the one debug key in every build. The dev-only keys are the other half of
-// this class, in Dev/DebugActions.Dev.cs, which only builds with AP_DEBUG_KEYS.
+// The F9 state dump, the one debug key in every build. The dev-only keys are in
+// Dev/DebugActions.Dev.cs, which only builds with AP_DEBUG_KEYS.
 internal static partial class DebugActions
 {
-    // The Temple and Shrine tiers actually standing, next to what UnlockedUpgrades says. A mismatch
-    // means an upgrade routine died before swapping the buildings. Never call
-    // BiomeBaseManager.UpgradeBase from a key: outside the game's own flow it can hard-lock a save.
+    // A tier mismatch against UnlockedUpgrades means an upgrade routine died before swapping the
+    // buildings. Never call BiomeBaseManager.UpgradeBase from a key: it can hard-lock a save.
     internal static void DumpBaseStructureTiers()
     {
         foreach (var brain in StructureManager.GetAllStructuresOfType<Structures_Temple>())
@@ -51,8 +50,7 @@ internal static partial class DebugActions
         }
     }
 
-    // I2 returns null for missing terms and some lookups throw before localization is ready, so
-    // this marks those instead of leaving the table half written
+    // I2 returns null for missing terms and some lookups throw before localization is ready.
     private static string Safe(System.Func<string> get)
     {
         try
@@ -66,12 +64,8 @@ internal static partial class DebugActions
         }
     }
 
-    // Which Snail Shrines are lit, and the ShrineNumber of any shrine in this scene.
-    //
-    // The second part is the useful one. locations.py puts all five shrines in "Cult" because
-    // which ShrineNumber is in which hub is a prefab field the decompile can't show, and four of
-    // them are behind hub access. Pressing F9 in each hub records the mapping needed to fix
-    // that
+    // Which ShrineNumber sits in which hub is a prefab field the decompile can't show, so
+    // locations.py puts all five shrines in "Cult". F9 in each hub records the real mapping.
     private static void DumpSnailShrines()
     {
         var dataManager = DataManager.Instance;
@@ -103,8 +97,6 @@ internal static partial class DebugActions
         }
     }
 
-    // The weapon and curse pools from both sides. The game's pool is printed in full so you can
-    // compare it before and after a session
     private static void DumpEquipmentPools(ArchipelagoClient ap)
     {
         foreach (var service in new[] { ap?.WeaponPoolService, ap?.CursePoolService })
@@ -120,8 +112,6 @@ internal static partial class DebugActions
             return;
         }
 
-        // Still worth printing when the options are off, since the invariant above is about
-        // the game's data rather than about our state.
         var dataManager = DataManager.Instance;
         if (dataManager == null)
         {
@@ -134,8 +124,8 @@ internal static partial class DebugActions
             + string.Join(", ", dataManager.CursePool));
     }
 
-    // Part of F9. Logs where max HP came from, since tarot effect values live in prefab data the
-    // decompile doesn't carry. RunTrinkets is the set HasTrinket reads, so it's what actually applies.
+    // Tarot effect values live in prefab data the decompile doesn't carry. RunTrinkets is the set
+    // HasTrinket reads, so it's what actually applies.
     private static void DumpPlayerHealthAndRunTrinkets()
     {
         try
@@ -159,8 +149,7 @@ internal static partial class DebugActions
                     + $" | ice {health.IceHearts}");
             }
 
-            // The inputs to PLAYER_TOTAL_HEALTH (HealthPlayer.cs:150), so a wrong total points
-            // at a specific term
+            // The inputs to PLAYER_TOTAL_HEALTH (HealthPlayer.cs:150)
             var data = DataManager.Instance;
             if (data != null)
             {
@@ -239,12 +228,10 @@ internal static partial class DebugActions
         Log.LogInfo($"[AP] Active objective groups ({groups.Count}): {string.Join(", ", groups)}");
     }
 
-    // F9 dumps client and game boss state to the log
     internal static void DumpState(ArchipelagoClient ap)
     {
         Log.LogInfo("[AP] ---- Archipelago debug state dump ----");
-        // What was connected with, rather than what the config currently says. Those
-        // differ the moment someone edits the panel without connecting.
+        // What was connected with, not the config, which changes when the panel is edited.
         Log.LogInfo($"[AP] Connected: {ap?.IsConnected ?? false}"
             + $" | slot: '{ap?.LastSlotName}'"
             + $" | server: {ap?.LastServerUrl}");
@@ -300,14 +287,12 @@ internal static partial class DebugActions
 #endif
         Log.LogInfo("[AP] ---- end dump ----");
 
-        // Post message on screen as feedback for players
         ApNotification.Show("Archipelago: diagnostics saved to the log for your bug report",
             NotificationBase.Flair.Positive, ApColors.Info);
     }
 
-    // Whether the tarot collection is in the state it should be. While connected, the game's
-    // collection must hold zero managed cards. If the sweep stops working they come back as real
-    // unlocks and strand their checks, without any log line
+    // While connected the game's collection must hold zero managed cards. If the sweep fails they
+    // come back as real unlocks and strand their checks silently.
     private static void DumpTarotState()
     {
         var found = DataManager.Instance?.PlayerFoundTrinkets;
@@ -345,8 +330,7 @@ internal static partial class DebugActions
             }
         }
 
-        // Only meaningful while connected. Disconnected, everything is correctly back in the
-        // collection and an overlap here is the desired end state rather than a leak.
+        // Disconnected, an overlap is the desired end state rather than a leak.
         Log.LogInfo(leaked.Count == 0
             ? "[AP] Invariant OK: no Archipelago-granted card is in the game's collection."
             : $"[AP] INVARIANT BROKEN: {leaked.Count} granted card(s) are also real unlocks - "
@@ -386,11 +370,8 @@ internal static partial class DebugActions
         }
     }
 
-    // Which internal boss name goes with which display name (Amdusias, Valefar, Barbatos and so
-    // on). Press F9 in a boss room and each encounter prints its name, its I2 term and the text.
-    //
-    // Resources.FindObjectsOfTypeAll, because MiniBossManager turns off every encounter except the
-    // chosen one (MiniBossManager.cs:129), so an active-only search finds just one of four
+    // Maps internal boss names to display names. FindObjectsOfTypeAll, because MiniBossManager
+    // turns off every encounter but the chosen one (MiniBossManager.cs:129).
     private static void DumpMiniBossesInScene()
     {
         var miniBosses = Resources.FindObjectsOfTypeAll<MiniBossController>();
@@ -423,7 +404,6 @@ internal static partial class DebugActions
         }
     }
 
-    // Equipped weapon and curse, fleece, and run levels, for equipment bug reports
     internal static void DumpEquippedAndWeaponData()
     {
         var dataManager = DataManager.Instance;

@@ -3,12 +3,11 @@ namespace Archipelago.CultOfTheLamb;
 // Decides whether connecting the loaded save to a seed deserves a warning first.
 internal static class SaveOwnership
 {
-    // Past this many dungeon entries a save with no Archipelago history was likely played without it.
-    // The counter starts at -1 and gains one per entry (DataManager.cs:4508, :686), and Quick Start sets it to 1 (:448).
+    // Past this many dungeon entries a save with no Archipelago history was likely played without
+    // it. The counter starts at -1 (DataManager.cs:4508, :686), and Quick Start sets it to 1 (:448).
     private const int PlayedDungeonRuns = 2;
 
-    // A warning for the player, or null when the save is fine to connect.
-    // `key` is this session's AppliedItemStore key
+    // Null when the save is fine to connect. `key` is this session's AppliedItemStore key.
     internal static string Warning(string key)
     {
         var history = AppliedItemStore.KeysFor(SaveSlot.Current);

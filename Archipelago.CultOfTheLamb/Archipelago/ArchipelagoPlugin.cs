@@ -49,44 +49,35 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         {
             harmony = new Harmony(PluginGUID);
 
-            // Configuration first, because the connect panel reads these entries in its
-            // constructor.
             CreateConfigurations();
 
             AP = new ArchipelagoClient();
 
-            // The panel reads and writes the config entries directly, so the entered values live
-            // in one place rather than being copied between the form, statics and the config.
             connectPanel = new ArchipelagoConnectPanel(
                 AP, ServerNameEntry, PortEntry, SlotNameEntry, PasswordEntry);
             connectPanel.AttachTo(gameObject.AddComponent<ApPanelHost>());
 
             ArchipelagoHudIndicator.IsConnected = () => AP.IsConnected;
 
-            // Toggle, not Open: a second click on the menu button is a way out of a panel that
-            // opened and never drew, and it needs no rendering of its own to work (BUG-013).
+            // Toggle, not Open: a second click is the way out of a panel that opened and never
+            // drew, and it needs no rendering of its own to work.
             MenuButtonPatch.OnArchipelagoButtonPressed += () => connectPanel.Toggle();
             AP.OnClientDisconnect += AP_OnClientDisconnect;
             ArchipelagoConsoleCommand.OnArchipelagoCommandCalled += ArchipelagoConsoleCommand_OnArchipelagoCommandCalled;
             ArchipelagoConsoleCommand.OnArchipelagoDisconnectCommandCalled += () => AP.Disconnect();
 
             // Patching is last so the pause-menu button can never exist before the panel it
-            // opens. Awake is one synchronous call, so nothing a patch targets can run part-way
-            // through this.
+            // opens.
             ApplyPatches();
         }
         catch (System.Exception e)
         {
-            // Without the config, panel and commands above there is nothing to patch for, so stop
-            // here with an error the player can find rather than a button that does nothing.
             Log.LogError($"{PluginName} v{PluginVersion} FAILED to start, so nothing is randomized "
                 + $"and no checks will be sent this session: {e}");
             return;
         }
 
         // Separable features from here down, each on its own, because none is worth the whole mod.
-
-        // Cleanup needs to be an event subscription, not a patch
         TryStep("the save slot cleanup", Services.SaveSlotCleanup.Register);
 
         TryStep("the debug keys", () => DebugCommands.Init(Config));
@@ -114,8 +105,6 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         Log.LogInfo($"{PluginName} v{PluginVersion} loaded.");
     }
 
-    // One separable piece of the mod. A failure costs that piece and a warning, where letting it
-    // escape would cost the whole plugin.
     private static void TryStep(string what, System.Action step)
     {
         try
@@ -128,14 +117,9 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         }
     }
 
-    // Per type rather than PatchAll, which has no exception handling at all: the first
-    // unresolvable target escapes Awake and BepInEx drops the plugin. Wrapping the call is not
-    // enough, because the throw abandons its loop and every class after the bad one is silently
-    // skipped. We compile against a pinned GameLibs package, not the installed game, so a target
-    // can exist at build time and be gone at run time.
-    //
-    // The unit of isolation is the class, not the patch method, so patches that should be able to
-    // fail independently belong in separate classes.
+    // Per type rather than PatchAll, whose first unresolvable target abandons the loop and skips
+    // every class after it. We compile against pinned GameLibs, not the installed game, so a target
+    // can vanish at run time. Patches that should fail independently belong in separate classes.
     private void ApplyPatches()
     {
         System.Type[] types;
@@ -146,8 +130,6 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         }
         catch (System.Exception e)
         {
-            // Logged rather than rethrown, because Awake would otherwise report the whole mod dead
-            // over something no single patch can recover.
             Log.LogError($"[AP] Could not list this assembly's patch classes, so none of the "
                 + $"patches are installed this session: {e}");
             return;
@@ -171,8 +153,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     {
         DebugCommands.Update();
 
-        // The panels' escape keys. Here rather than on the panel's own OnGUI host, because the
-        // host not running is one of the things this is there to catch.
+        // The panels' escape keys. Here rather than on the panel's OnGUI host, because the host
+        // not running is one of the things this catches.
         ApPanelBase.TickAll();
 
 #if AP_DEBUG_KEYS
@@ -184,13 +166,11 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         // Work handed over from the websocket thread, such as teardown reaching into save data.
         MainThreadQueue.Drain();
 
-        // Unthrottled and cheap: returns immediately unless a shop is waiting to be marked.
         AP?.ShopIconService?.Tick();
 
         // Notifications raised while the HUD was hidden wait here until the game will show them.
         ApNotification.Flush();
 
-        // Re-attaches itself after each scene load, since the HUD is rebuilt with the scene.
         ArchipelagoHudIndicator.EnsureExists();
 
         // Polled rather than evented: recruit events fire before the Follower data lands, and
@@ -205,36 +185,29 @@ public class ArchipelagoPlugin : BaseUnityPlugin
             AP?.GoalService?.Tick();
             AP?.DeathLinkService?.Tick();
 
-            // Hands over the free Divine Inspiration upgrades once the tutorial ends
             AP?.DivineInspirationService?.Tick();
 
-            // Decorations and follower forms, which wait only for a save rather than for
-            // the tutorial, since neither touches a tutorial objective.
             AP?.CosmeticUnlockService?.Tick();
             AP?.CosmeticCheckService?.Tick();
 
-            // Gated on the save rather than on a session: a held-back Temple upgrade or a stalled
-            // opening is already in an AP save, so it has to finish whether or not Archipelago is
-            // still connected. A save that has never used Archipelago is left alone, because
-            // both of these rewrite tutorial and base state that vanilla play still relies on.
+            // Gated on the save, not the session: a held-back Temple upgrade or stalled opening
+            // must finish even while disconnected. A save that never used Archipelago is left
+            // alone, because both rewrite tutorial and base state vanilla play relies on.
             if (AP?.IsConnected == true || AppliedItemStore.HasHistoryFor(SaveSlot.Current))
             {
                 BaseUpgradeGuardPatch.Tick();
                 OnboardingCompatibilityPatches.Tick();
             }
 
-            // Re-places the base podiums after a scene load and lights newly arrived families.
             AP?.EquipmentDisplayService?.Tick();
 
             // GameManager.Awake re-seeds fifteen cards whenever it finds the collection empty,
             // so managed ones have to be taken back out again.
             AP?.TarotService?.Tick();
 
-            // Re-registers a term only when the composed line changed, so this is cheap.
             AP?.QuestGuideService?.Tick();
 
-            // While disconnected instead, to hand back anything a session that ended in a crash
-            // or an alt-F4 never returned. Quiet unless something went wrong.
+            // Hands back anything a session that ended in a crash or alt-F4 never returned.
             if (AP == null || !AP.IsConnected)
             {
                 ManagedCollection<TarotCards.Card>.SettleIfOwed(
@@ -253,14 +226,13 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     private const float FollowerPollIntervalSeconds = 1f;
     private float followerPollTimer;
 
-    // The single place a connection starts, whether from the panel, a keybind or the console.
     private void ArchipelagoConsoleCommand_OnArchipelagoCommandCalled(
         string url, int port, string slot, string password)
     {
         Log.LogDebug($"Connecting to {url}:{port} as {slot}");
 
-        // An explicit connect supersedes a pending retry. Otherwise the retry loop would keep
-        // dialling the old details underneath the ones just typed in.
+        // An explicit connect supersedes a pending retry, which would otherwise keep dialing the
+        // old details underneath the new ones.
         AP.StopReconnecting();
 
         StartCoroutine(AP.ConnectRoutine($"{url}:{port}", slot, password));
@@ -290,13 +262,9 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         PortEntry = Config.Bind("Archipelago", "Port", 38281, "Change the default port");
         PasswordEntry = Config.Bind("Archipelago", "Password", "", "Change the default password");
 
-        // Weapons and curses are the only randomized system the game cannot show natively, so
-        // the mod puts crusade podiums in the base.
         PedestalsEnabled = Config.Bind("Displays", "EquipmentPedestals", true,
             "Show weapon and curse podiums in the base.");
-        // Each display anchors itself. Measuring them off the end of the weapon row made the
-        // layout move with the seed, shifting when Woolhaven added a seventh weapon or when
-        // weapons were not randomized at all.
+        // Each display anchors itself, so the layout does not move with the seed's weapon count.
         WeaponOriginX = Config.Bind("Displays", "WeaponOriginX", -16.64f,
             "World X of the first weapon podium.");
         WeaponOriginY = Config.Bind("Displays", "WeaponOriginY", -28.52f,
@@ -312,8 +280,6 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         PedestalSpacing = Config.Bind("Displays", "PedestalSpacing", 2f,
             "Distance between podiums within a row.");
 
-        // Its own toggle rather than riding on EquipmentPedestals: the podiums report what
-        // Archipelago granted, while this is the game's own collection UI, useful in any seed.
         CollectionBookEnabled = Config.Bind("Displays", "CollectionBook", true,
             "Show the relic and tarot collection book in the base.");
     }

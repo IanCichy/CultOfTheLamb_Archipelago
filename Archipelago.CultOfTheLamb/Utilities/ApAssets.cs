@@ -5,39 +5,25 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Loads the mod's own textures out of the assembly.
-/// </summary>
-/// <remarks>
-/// Assets ship as embedded resources rather than loose files next to the DLL. r2modman flattens
-/// plugin folders in ways that make relative paths unreliable, and a missing file at runtime
-/// would be a silent visual bug rather than a build error.
-///
-/// PNG, not the WebP the AP logo is normally distributed as, because Unity's
-/// Texture2D.LoadImage only decodes PNG and JPG.
-/// </remarks>
+// Assets are embedded resources because r2modman flattens plugin folders, making relative paths
+// unreliable. PNG rather than WebP, since Texture2D.LoadImage only decodes PNG and JPG.
 internal static class ApAssets
 {
-    // Default logical name for an EmbeddedResource is RootNamespace + folder path + filename.
+    // RootNamespace + folder path + filename
     private const string CardResourceName = "Archipelago.CultOfTheLamb.Assets.APTarotCard.png";
     private const string IconResourceName = "Archipelago.CultOfTheLamb.Assets.ap_icon.png";
 
-    // Memoized by resource name, failures included. A null entry means "already tried, and it
-    // isn't there", so a bad resource name costs one trip through the manifest stream rather
-    // than one per call.
+    // Failures are memoized as null, so a bad resource name costs one manifest lookup, not one
+    // per call.
     private static readonly Dictionary<string, Texture2D> textures = new();
 
     private static Sprite iconSprite;
 
-    // Sprites are built per size and pivot so a card can stand exactly where the one it replaced
-    // did. Keyed on hundredths of a world unit, finer than any visible difference.
+    // Per size and pivot, keyed on hundredths of a world unit
     private static readonly Dictionary<string, Sprite> cardSprites = new();
 
-    // Fitted inside the given bounds keeping aspect ratio, with a pivot chosen so its center
-    // lands on the original's. A naive centred pivot inherits the original's anchor point,
-    // which for base-anchored art sinks the card into the shop counter.
-    //
-    // Null if the texture couldn't be loaded. Callers should leave the original alone
+    // The pivot is chosen so the center lands on the original's. A plain centered pivot sinks
+    // base-anchored art into the shop counter. Null if the texture couldn't be loaded.
     internal static Sprite TarotCardSprite(Bounds original)
     {
         var texture = CardTexture();
@@ -46,7 +32,6 @@ internal static class ApAssets
             return null;
         }
 
-        // Height the card would need to be exactly as wide as the space it has to fit.
         var heightAtFullWidth = original.size.x > 0f
             ? original.size.x * texture.height / texture.width
             : 0f;
@@ -61,8 +46,8 @@ internal static class ApAssets
 
         var width = height * texture.width / texture.height;
 
-        // A sprite's local bounds sit centred at size * (0.5 - pivot) from the transform. This
-        // inverts that to land the center where the original's was.
+        // A sprite's local bounds sit centered at size * (0.5 - pivot) from the transform, so
+        // this inverts that.
         var pivot = new Vector2(
             0.5f - original.center.x / width,
             0.5f - original.center.y / height);
@@ -85,8 +70,7 @@ internal static class ApAssets
         return sprite;
     }
 
-    // The plain AP logo, for UI Images. Size and aspect are the RectTransform's business, so
-    // this needs no fitting, only a centred pivot
+    // For UI Images, where the RectTransform handles size, so it needs no fitting
     internal static Sprite IconSprite()
     {
         if (iconSprite != null)
@@ -104,12 +88,8 @@ internal static class ApAssets
         return iconSprite;
     }
 
-    // The hideFlags matter for the same reason they do on the texture. Without them Unity
-    // treats it as scene content and destroys it on scene load, and every renderer holding it
-    // silently draws nothing
     private static Sprite MakeSprite(Texture2D texture, Vector2 pivot, float pixelsPerUnit, string name)
     {
-        // pixelsPerUnit is what sets a sprite's world size, since height / PPU is units tall.
         var sprite = Sprite.Create(
             texture, new Rect(0f, 0f, texture.width, texture.height), pivot, pixelsPerUnit);
         sprite.name = name;
@@ -139,13 +119,12 @@ internal static class ApAssets
             return null;
         }
 
-        // The 2x2 size is a placeholder. LoadImage resizes the texture to the decoded image.
+        // LoadImage resizes the texture to the decoded image
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: false)
         {
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
-            // Without this the texture is a scene object and Unity destroys it on scene load,
-            // leaving every sprite built from it rendering as nothing.
+            // Without this Unity destroys it on scene load as scene content. MakeSprite does the same.
             hideFlags = HideFlags.HideAndDontSave,
         };
 
@@ -167,8 +146,7 @@ internal static class ApAssets
         using var stream = assembly.GetManifestResourceStream(name);
         if (stream == null)
         {
-            // Almost always a build problem (the EmbeddedResource entry in the csproj), so name
-            // what is embedded to make the mismatch obvious.
+            // Almost always a csproj EmbeddedResource mismatch, so list what is embedded
             Log.LogWarning($"[AP] Embedded resource '{name}' not found. Available: "
                 + string.Join(", ", assembly.GetManifestResourceNames()));
             return null;

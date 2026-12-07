@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""Package worlds/cult_of_the_lamb/ into cult_of_the_lamb.apworld.
-
-An .apworld is just a zip whose single top-level entry is the world package folder.
-Run from the repo root:  py -3.12 build_apworld.py
-"""
+"""Package worlds/cult_of_the_lamb/ into cult_of_the_lamb.apworld, a zip whose single top-level
+entry is the world package folder. Run from the repo root: py -3.12 build_apworld.py"""
 import json
 import os
 import re
@@ -29,9 +26,9 @@ MINIMUM_AP_VERSION = "0.6.6"
 
 
 def world_version() -> str:
-    """MOD_VERSION from the world package, which is also what fill_slot_data sends as
-    worldVersion. Read by regex rather than imported: importing the package would pull in
-    Archipelago itself, which isn't on the path when this script runs."""
+    """MOD_VERSION from the world package, which fill_slot_data also sends as worldVersion. Read by
+    regex rather than imported, since importing the package would pull in Archipelago itself,
+    which isn't on the path when this script runs."""
     init_path = os.path.join(WORLDS_DIR, WORLD_NAME, "__init__.py")
     with open(init_path, encoding="utf-8") as handle:
         match = re.search(r'^MOD_VERSION\s*=\s*"([^"]+)"', handle.read(), re.MULTILINE)
@@ -56,8 +53,7 @@ def main() -> int:
                 if name.endswith(SKIP_SUFFIXES):
                     continue
                 abs_path = os.path.join(root, name)
-                # Paths inside the zip must be relative to worlds/, so the archive
-                # contains "cult_of_the_lamb/__init__.py" etc.
+                # Relative to worlds/, so the archive holds "cult_of_the_lamb/__init__.py" etc.
                 arc_path = os.path.relpath(abs_path, WORLDS_DIR).replace(os.sep, "/")
                 zf.write(abs_path, arc_path)
                 written.append(arc_path)

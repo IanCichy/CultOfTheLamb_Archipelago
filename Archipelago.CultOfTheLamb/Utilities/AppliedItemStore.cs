@@ -5,16 +5,9 @@ using BepInEx;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Remembers how many received items have already been applied to a given save.
-/// </summary>
-/// <remarks>
-/// The key includes the save slot as well as the AP seed and slot, since "already applied" is a
-/// property of the save file rather than the client install.
-///
-/// Known limitation: reloading an earlier autosave of the same slot leaves the count ahead of
-/// what that save received, so those items are skipped.
-/// </remarks>
+// How many received items have been applied to each save. The key includes the save slot, since
+// "already applied" belongs to the save file. Reloading an earlier autosave leaves the count ahead
+// of what that save received, so those items are skipped.
 internal static class AppliedItemStore
 {
     private static string StorePath =>
@@ -46,20 +39,16 @@ internal static class AppliedItemStore
         }
         catch (Exception e)
         {
-            // Losing the count means duplicate grants on the next reconnect. That is bad, but it
-            // is never worth taking the session down for.
+            // Losing the count means duplicate grants on reconnect, but never worth a crash.
             Log.LogWarning($"[AP] Could not write {StorePath}: {e.Message}");
         }
     }
 
-    // Identity of this playthrough: which save, on which seed, as which slot.
     internal static string BuildKey(string seed, int apSlot)
     {
         return $"save{SaveSlot.Current}:{seed ?? "noseed"}:{apSlot}";
     }
 
-    // Drops every row for a slot, so a deleted save doesn't leave a badge and an applied count
-    // for whatever is created there next.
     internal static void ForgetSlot(int rawSaveSlot)
     {
         var prefix = $"save{Fold(rawSaveSlot)}:";
@@ -91,14 +80,12 @@ internal static class AppliedItemStore
 
     private static int Fold(int rawSaveSlot) => rawSaveSlot >= 10 ? rawSaveSlot - 10 : rawSaveSlot;
 
-    // Whether this save has ever received an AP item, without loading it. Takes a raw slot and
-    // folds Woolhaven's slot+10 down like SaveSlot.Current
+    // Takes a raw slot and folds Woolhaven's slot+10 down like SaveSlot.Current
     internal static bool HasHistoryFor(int rawSaveSlot)
     {
         return KeysFor(rawSaveSlot).Count > 0;
     }
 
-    // Every seed and AP slot this save has been played on, as full store keys
     internal static List<string> KeysFor(int rawSaveSlot)
     {
         var prefix = $"save{Fold(rawSaveSlot)}:";
@@ -115,8 +102,7 @@ internal static class AppliedItemStore
         return result;
     }
 
-    // Records the key with its current count, so a save that has connected but received nothing
-    // yet still reads as belonging to this seed
+    // So a save that has connected but received nothing yet still reads as belonging to this seed
     internal static void Claim(string key)
     {
         Set(key, Get(key));

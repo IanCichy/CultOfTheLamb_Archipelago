@@ -3,13 +3,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-/// <summary>
-/// Developer god mode. No damage taken, and a multiple of the usual damage dealt.
-/// </summary>
-/// <remarks>
-/// Invulnerability is the game's own Health.GodMode field, which lives on the player's Health
-/// component and never reaches the save.
-/// </remarks>
+// Invulnerability is the game's own Health.GodMode field, which lives on the player's Health
+// component and never reaches the save.
 internal static class GodMode
 {
     private const float DamageMultiplier = 5f;
@@ -58,7 +53,6 @@ internal static class GodMode
         [HarmonyPrefix]
         private static void Prefix(Health __instance, ref float Damage, GameObject Attacker)
         {
-            // isPlayer skips our own health, which the GodMode flag already covers
             if (!active || Damage <= 0f || Attacker == null || __instance.isPlayer)
             {
                 return;
@@ -70,8 +64,8 @@ internal static class GodMode
             }
         }
 
-        // Spells and projectiles name themselves as the attacker, so the owner is resolved the way
-        // DealDamage does it (Health.cs:618-626)
+        // Spells and projectiles name themselves as the attacker, so resolve the owner the way
+        // DealDamage does (Health.cs:618-626).
         private static bool DealtByPlayer(GameObject attacker)
         {
             if (attacker.GetComponent<PlayerFarming>() != null)

@@ -9,16 +9,15 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Shares deaths with the rest of the multiworld. A received death never kills a permadeath save,
-// because the game would delete the file (UIDeathScreenOverlayController.cs:51, :404). Those saves
-// still send.
+// A received death never kills a permadeath save, because the game would delete the file
+// (UIDeathScreenOverlayController.cs:51, :404). Those saves still send.
 internal class DeathLinkService : IService
 {
     // Matches worlds/cult_of_the_lamb/options.py DeathLink.
     internal const int ModeOff = 0;
     internal const int ModeClassic = 1;
 
-    // The game's own penalty for dying in a dungeon, which the configured loss scales against
+    // The game's dungeon death penalty, which the configured loss scales against.
     private const float VanillaDeathFaithLoss = 10f;
 
     private readonly ArchipelagoSession session;
@@ -28,8 +27,7 @@ internal class DeathLinkService : IService
     private readonly int amnesty;
     private readonly string slotName;
 
-    // Deaths forgiven since the last one was sent. Kept in this slot's data storage on the server,
-    // so it carries across sessions and machines without writing to the save.
+    // Kept in server data storage, so it carries across sessions and machines without the save.
     private const string AmnestyKey = "cotl_death_link_amnesty";
     private int deathsForgiven;
     private bool amnestyLoaded;
@@ -37,12 +35,11 @@ internal class DeathLinkService : IService
 
     private Archipelago.MultiClient.Net.BounceFeatures.DeathLink.DeathLinkService link;
 
-    // Health.Kill only queues the damage, so the death screen arrives long after Kill() returns.
-    // Hence a window rather than a flag released on the way out.
+    // A window rather than a flag, because Health.Kill only queues the damage and the death screen
+    // arrives long after Kill() returns.
     private float suppressSendUntil = float.NegativeInfinity;
     private const float SuppressSendWindow = 5f;
 
-    // Unity time of the last accepted death, for the cooldown
     private float lastAcceptedAt = float.NegativeInfinity;
 
     // A death that arrived while the player could not be killed, waiting for a moment they can
@@ -120,8 +117,7 @@ internal class DeathLinkService : IService
         Log.LogInfo("[AP] DeathLink: sent a death to the multiworld.");
     }
 
-    // Counts this death against the amnesty. True means it is forgiven and not sent; the death
-    // that runs past the amnesty is sent and starts the count over.
+    // True means forgiven and not sent. The death past the amnesty is sent and restarts the count.
     private bool ForgiveThisDeath()
     {
         if (amnesty <= 0)
@@ -151,8 +147,8 @@ internal class DeathLinkService : IService
         return false;
     }
 
-    // The stored count arrives after Register, so deaths counted before then are added to it.
-    // A death sent before it arrives already reset the count, and the stored value is ignored.
+    // The stored count arrives after Register, so earlier deaths are added to it, unless a sent
+    // death already reset the count.
     private void LoadAmnestyCount()
     {
         if (amnesty <= 0)
@@ -191,8 +187,7 @@ internal class DeathLinkService : IService
         deathsForgiven = Math.Min(deathsForgiven + Math.Max(stored, 0), amnesty);
         Log.LogInfo($"[AP] DeathLink: {deathsForgiven} of {amnesty} deaths already forgiven on this slot.");
 
-        // A death forgiven before the read arrived saved only its own count, so the server is
-        // behind until the total is written back.
+        // A death forgiven before the read arrived saved only its own count, so write the total back
         if (deathsForgiven != stored)
         {
             SaveAmnestyCount();
@@ -248,14 +243,12 @@ internal class DeathLinkService : IService
     }
 
 #if AP_DEBUG_KEYS
-    // Feeds in a death as if the multiworld sent it, through the real Accept path.
     internal void SimulateReceivedDeath()
     {
         Accept("a debug key", "testing Death Link");
     }
 #endif
 
-    // Retries a death that arrived while the player couldn't be killed.
     internal void Tick()
     {
         if (deathPending)
@@ -324,9 +317,8 @@ internal class DeathLinkService : IService
         }
     }
 
-    // The game quietly ignores damage in several situations, and the usual kill call does not say
-    // whether it worked. This is the same call with the answer, so we never take someone's Faith
-    // for a death that did not actually happen.
+    // The usual kill call doesn't say whether the game ignored it. This one does, so Faith is never
+    // taken for a death that didn't happen.
     private static bool Kill(Health health) =>
         health.DealDamage(
             health.CurrentHP, health.gameObject, health.transform.position,
@@ -339,9 +331,8 @@ internal class DeathLinkService : IService
         loggedDeferral = false;
     }
 
-    // Moments the player will be out of shortly, so the death is worth holding rather than
-    // wasting. This is not every case the game refuses; the answer from the kill catches the rest,
-    // including the dodge tutorial, which pops a prompt on screen every time it is asked.
+    // Moments the player will be out of shortly, so the death is held. The kill's answer catches
+    // the other refusals, including the dodge tutorial, which prompts every time it is asked.
     private static bool CanDieNow(PlayerFarming player)
     {
         var ui = MonoSingleton<UIManager>.Instance;
@@ -364,8 +355,8 @@ internal class DeathLinkService : IService
                 && state.CURRENT_STATE != StateMachine.State.GameOver);
     }
 
-    // The game's own route, so the thought, notification and clamping behave as for a real death.
-    // No-ops when faith is hidden or the cult is empty (CultFaithManager.cs:283).
+    // The game's own route, so it behaves as a real death. No-ops when faith is hidden or the cult
+    // is empty (CultFaithManager.cs:283).
     private void ApplyFaithLoss()
     {
         if (faithLoss <= 0)

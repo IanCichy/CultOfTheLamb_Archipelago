@@ -4,17 +4,16 @@ using System.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Grants the decorations and follower forms a seed set to unlock_all, read from the game's own
-// tables so new updates are covered. Each runs once per save as soon as it loads. Nothing is
-// taken back on disconnect: revoking a form someone has used for hours is worse than leaving it.
+// Grants what a seed set to unlock_all, read from the game's own tables so new updates are
+// covered. Nothing is revoked on disconnect, since taking back a form in use is worse.
 internal class CosmeticUnlockService : IService
 {
     private readonly List<UpgradeSystem.Type> decorationUpgrades;
     private readonly bool unlockAllDecorations;
     private readonly bool unlockForms;
 
-    // What checks_plus_free leaves alone: the pools and sets that carry checks, since granting
-    // them would send every check at once, and the forms that are items in the pool.
+    // checks_plus_free leaves alone the pools and sets that carry checks, since granting them
+    // would send every check at once, and the forms that are items in the pool.
     private readonly HashSet<WorshipperData.DropLocation> checkFormPools;
     private readonly HashSet<string> pooledForms;
     private readonly HashSet<DataManager.DecorationType> checkDecorationSets;
@@ -51,11 +50,10 @@ internal class CosmeticUnlockService : IService
 
     public void Unregister()
     {
-        // Deliberately empty. See the class comment.
+        // Deliberately empty, since nothing is revoked on disconnect.
     }
 
-    // Retried each tick until a save is loaded, since slot data can arrive before the save
-    // finishes loading.
+    // Retried each tick, since slot data can arrive before the save finishes loading.
     internal void Tick()
     {
         if (decorationsDone && formsDone)
@@ -101,8 +99,7 @@ internal class CosmeticUnlockService : IService
         }
     }
 
-    // Two passes, because the game gates decorations two different ways and the techs reach only
-    // fifteen of the two hundred-odd types. See GrantIndividualDecorations.
+    // Two passes, since the techs reach only fifteen of the two hundred-odd decoration types.
     private void GrantDecorations()
     {
         var granted = 0;
@@ -113,8 +110,7 @@ internal class CosmeticUnlockService : IService
                 granted++;
             }
 
-            // Claimed either way, so the game doesn't queue a reveal popup for something the
-            // player never chose. The free Divine Inspiration set is handled the same way.
+            // Claimed either way, so the game doesn't queue a reveal popup the player never chose.
             UpgradeReveal.Claim(upgrade);
         }
 
@@ -126,9 +122,9 @@ internal class CosmeticUnlockService : IService
         }
     }
 
-    // The decorations the two Divine Inspiration techs don't cover, written straight into
-    // UnlockedStructures because CompleteResearch would queue a popup per decoration. Filtered
-    // like the game's GetAvailableDecorations, so trophies, event sets and Mystic Shop stock stay earned.
+    // Written straight into UnlockedStructures because CompleteResearch would queue a popup each.
+    // Filtered like GetAvailableDecorations, so trophies, event sets and Mystic Shop stock stay
+    // earned.
     private void GrantIndividualDecorations()
     {
         var skipped = BuildDecorationSkipSet();
@@ -162,9 +158,8 @@ internal class CosmeticUnlockService : IService
         Log.LogInfo($"[AP] Decorations: {granted} individual decoration(s) unlocked.");
     }
 
-    // The four paid packs are skipped because the game adds their structures itself on
-    // activation. Woolhaven's are skipped because they are earned there: ActivateMajorDLC
-    // unlocks nothing.
+    // The paid packs add their own structures on activation. Woolhaven's are earned there, since
+    // ActivateMajorDLC unlocks nothing.
     private static HashSet<StructureBrain.TYPES> BuildDecorationSkipSet()
     {
         var skip = new HashSet<StructureBrain.TYPES>();
@@ -227,16 +222,14 @@ internal class CosmeticUnlockService : IService
                 continue;
             }
 
-            // Hidden forms stay out of the menu until unlocked, and invariant ones are never
-            // listed. Some have no face art, so only the hidden Twitch and event forms go out.
+            // Some hidden forms have no face art, so only the hidden Twitch and event forms go out.
             if (character.Invariant || (character.Hidden && !drops.Contains(skin)))
             {
                 unfinished++;
                 continue;
             }
 
-            // One at a time, so a form that throws on unlock can't end the pass and leave every
-            // later form locked. SetFollowerSkinUnlocked strips digits from most names first.
+            // One at a time, so a form that throws can't leave every later form locked.
             try
             {
                 DataManager.SetFollowerSkinUnlocked(skin);
@@ -252,17 +245,14 @@ internal class CosmeticUnlockService : IService
         Log.LogInfo($"[AP] Follower forms: {granted} unlocked, {skipped.Count} left alone as boss or DLC forms, {unfinished} hidden or unfinished{(failed > 0 ? $", {failed} failed" : string.Empty)}.");
     }
 
-    // Woolhaven entries that are characters rather than follower forms. The bosses, the cult
-    // leaders, the Lamb and the snowmen are caught by name further down, so this is only the
-    // named NPCs left over. Everything else in MajorDLCSkins goes to an owner.
+    // Woolhaven NPCs that aren't follower forms and aren't caught by the name checks below.
     private static readonly string[] MajorDlcNonForms =
     {
         "Midas", "Orca", "IceGore", "Mole", "Yngya", "ChosenChild", "Executioner",
     };
 
-    // Forms never handed out. The paid packs and pre-order form are unlocked by the game itself
-    // on purchase. OnBlackList isn't used: it holds ordinary forms like Axolotl and Crab, so only
-    // its "Boss" rule is kept.
+    // Paid packs and the pre-order form are unlocked by the game on purchase. OnBlackList holds
+    // ordinary forms like Axolotl and Crab, so only its "Boss" rule is kept.
     private static HashSet<string> BuildSkipSet()
     {
         var data = DataManager.Instance;
@@ -284,25 +274,21 @@ internal class CosmeticUnlockService : IService
             }
         }
 
-        // The four cosmetic packs, which name their own skins. No ownership check needed:
-        // ActivateCultistDLC and its siblings unlock a pack's skins the moment the game sees
-        // you own it, so an owner already holds these and a non-owner must never be given them.
+        // ActivateCultistDLC and its siblings unlock a pack's skins once the game sees you own it,
+        // so an owner already has these and a non-owner must never get them.
         AddAll(DataManager.CultistDLCSkins);
         AddAll(DataManager.HereticDLCSkins);
         AddAll(DataManager.SinfulDLCSkins);
         AddAll(DataManager.PilgrimDLCSkins);
 
-        // The pre-order bonus, granted only by ActivatePrePurchaseDLC (DataManager.cs:4059) and
-        // in none of the pack lists.
+        // Pre-order bonus, granted only by ActivatePrePurchaseDLC (DataManager.cs:4059).
         skip.Add("Cthulhu");
 
-        // Woolhaven forms are earned in play (ActivateMajorDLC unlocks nothing), so an owner gets
-        // them here. Steam is asked directly because the save's MAJOR_DLC flag settles about a
-        // second into the session.
+        // Woolhaven forms are earned in play. Steam is asked directly because the save's
+        // MAJOR_DLC flag settles about a second into the session.
         if (GameManager.AuthenticateMajorDLC())
         {
-            // Named rather than blacklist-filtered, since the blacklist also holds real Woolhaven
-            // forms (the Rot bugs and dragons, Chameleon, Wombat, SnowLeopard).
+            // Named, since the blacklist also holds real Woolhaven forms like the Rot bugs.
             AddAll(MajorDlcNonForms);
         }
         else
@@ -310,8 +296,7 @@ internal class CosmeticUnlockService : IService
             AddAll(data.MajorDLCSkins);
         }
 
-        // Bosses, the four cult leaders and their Healed variants, the Woolhaven snowman quest
-        // and the Lamb. None are follower forms, and they show as blank heads in Choose Form.
+        // Bosses, cult leaders, snowmen and the Lamb show as blank heads in Choose Form.
         foreach (var character in WorshipperData.Instance.Characters)
         {
             var skin = character?.Skin != null && character.Skin.Count > 0
@@ -335,8 +320,7 @@ internal class CosmeticUnlockService : IService
         return skip;
     }
 
-    // Twitch drops and event forms. The game marks them hidden, but they have full art and are
-    // the hardest to get otherwise. Paid ones in these lists are already in the skip set.
+    // Twitch drops and event forms. Hidden by the game, but they have full art.
     private static HashSet<string> BuildTwitchAndEventSet()
     {
         var data = DataManager.Instance;

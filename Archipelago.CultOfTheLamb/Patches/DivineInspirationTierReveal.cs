@@ -6,29 +6,17 @@ using Lamb.UI.Assets;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Opens every tier of the Divine Inspiration tree in curated_checks, where Archipelago grants
-/// the upgrades and there are no ability points to spend on opening a row.
-///
-/// Patches the reader rather than the data because the data is not reachable:
-/// NumRequiredToUnlock is a getter-only property over a private field, inside a private
-/// _tierConfigurations list.
-///
-/// Both patches filter by tree. NumRequiredNodesForTier is the tier-unlock test rather than just
-/// the lock icon, and GameManager holds three of these configs (UpgradeTreeConfiguration,
-/// UpgradePlayerConfiguration, DLCUpgradeTreeConfiguration), so unfiltered this would open the
-/// player and Woolhaven trees too.
-/// </summary>
+// In curated_checks there are no points to spend on opening a row, so every tier opens. The data
+// is a getter over a private field, so the reader is patched. Both patches filter by tree, since
+// GameManager holds three of these configs and the player and Woolhaven trees must stay gated.
 [HarmonyPatch(typeof(UpgradeTreeConfiguration),
     nameof(UpgradeTreeConfiguration.NumRequiredNodesForTier))]
 internal static class DivineInspirationTierReveal
 {
     private static bool active;
 
-    // Instance ids already logged, so the log gets one line each rather than one a frame
     private static readonly HashSet<int> reported = new();
 
-    // Mirrors DivineInspirationShuffle.Apply. The mode decides, not the caller
     internal static void Apply(int mode)
     {
         active = mode == DivineInspirationService.ModeCurated;
@@ -68,22 +56,17 @@ internal static class DivineInspirationTierReveal
         __result = 0;
     }
 
-    /// <summary>
-    /// Hides the divider, not just its padlock. Given an open tier, TierLockIcon.Configure hides
-    /// the lock and fills both divider lines in, which would leave a rule drawn across a boundary
-    /// that no longer exists.
-    /// </summary>
+    // For an open tier, Configure hides only the lock and fills the divider in, leaving a rule
+    // across a boundary that no longer exists.
     [HarmonyPatch(typeof(TierLockIcon), nameof(TierLockIcon.Configure))]
     internal static class HideDivider
     {
-        // The icon's own tree reference, which is what it belongs to. Read through FieldRef
-        // rather than a `____config` parameter, because Harmony strips three underscores as its
-        // prefix so a field named _config needs four, and getting that wrong throws at patch time.
+        // FieldRef rather than a ____config parameter: Harmony strips three underscores, so
+        // _config needs four, and getting that wrong throws at patch time.
         private static readonly AccessTools.FieldRef<TierLockIcon, UpgradeTreeConfiguration> Config =
             AccessTools.FieldRefAccess<TierLockIcon, UpgradeTreeConfiguration>("_config");
 
-        // Resolved by field name, so a rename would throw on every icon the tree paints and
-        // make the menu unusable. A visible divider is the harmless outcome.
+        // A field rename would throw on every icon painted. A visible divider is harmless.
         private static void Postfix(TierLockIcon __instance)
         {
             try

@@ -6,26 +6,16 @@ using Archipelago.MultiClient.Net.Enums;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// What the multiworld put at each of this slot's locations, so the client can name the item
-/// instead of just the check
-/// </summary>
-/// <remarks>
-/// One scout for everything on connect. Scouting per check would make the popup async for
-/// something wanted in the same frame. No hints are created, since spending the player's hint
-/// points on labels would be rude.
-///
-/// Callers have to handle a miss. A check done before the scout comes back just shows the
-/// location name.
-/// </remarks>
+// One scout for everything on connect, since scouting per check would make the popup async. No
+// hints are created, so the player's hint points aren't spent on labels. Callers must handle a miss
+// from a check done before the scout returns.
 internal class ScoutCache
 {
     private readonly ArchipelagoSession session;
     private readonly string game;
 
-    // Written from the scout continuation (a background thread) and read from UI and check
-    // paths (the main thread), so it's swapped wholesale rather than mutated in place. A
-    // reference assignment is atomic, an Add is not.
+    // Written from a background thread and read from the main thread, so it's swapped wholesale:
+    // a reference assignment is atomic, an Add is not.
     private Dictionary<long, ScoutedCheck> scouted = new();
 
     internal ScoutCache(ArchipelagoSession session, string game)
@@ -34,7 +24,6 @@ internal class ScoutCache
         this.game = game;
     }
 
-    /// <summary>What the multiworld put at one location.</summary>
     internal class ScoutedCheck
     {
         internal string ItemName;
@@ -47,10 +36,7 @@ internal class ScoutCache
     internal bool TryGet(long locationId, out ScoutedCheck check) =>
         scouted.TryGetValue(locationId, out check);
 
-    // Scouts everything this slot still has outstanding.
-    //
-    // Already-checked locations are skipped. Their items are gone, so naming them would cost a
-    // bigger round trip for data nothing reads
+    // Already-checked locations are skipped, since nothing reads their items.
     internal void ScoutAll()
     {
         long[] ids;
@@ -67,7 +53,6 @@ internal class ScoutCache
         Scout(ids);
     }
 
-    // Scouts a specific set, merging the result over anything already known
     internal void Scout(IReadOnlyCollection<long> locationIds)
     {
         if (locationIds == null || locationIds.Count == 0)
@@ -109,8 +94,7 @@ internal class ScoutCache
         });
     }
 
-    // The location's own name. Falls back to the raw id rather than throwing, since the lookup
-    // needs the datapackage and a missing name is no reason to lose a notification
+    // The lookup needs the datapackage, and a missing name is no reason to lose a notification.
     internal string LocationName(long locationId)
     {
         try

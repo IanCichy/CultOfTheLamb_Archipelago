@@ -5,21 +5,13 @@ using Map;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Reports a real player death.
-/// </summary>
-/// <remarks>
-/// The death screen, not HealthPlayer.OnPlayerDied, which also fires on a co-op knockdown and on
-/// resurrections from The Deal, a Pyre or a Monolith. None of those reach a death screen, so
-/// hooking here excludes them without enumerating them.
-///
-/// Only the three-argument Show: the two-argument overload delegates to it.
-/// </remarks>
+// Reports a real player death from the death screen, not HealthPlayer.OnPlayerDied, which also
+// fires on a co-op knockdown and on resurrections from The Deal, a Pyre or a Monolith. None of
+// those reach a death screen. Only the three-argument Show, since the other overload delegates.
 [HarmonyPatch(typeof(UIDeathScreenOverlayController), nameof(UIDeathScreenOverlayController.Show),
     typeof(UIDeathScreenOverlayController.Results), typeof(int), typeof(bool))]
 internal static class DeathScreenPatch
 {
-    /// <summary>Raised when the player dies for real.</summary>
     internal static Action OnPlayerKilled;
 
     [HarmonyPrefix]
@@ -43,10 +35,9 @@ internal static class DeathScreenPatch
         }
     }
 
-    // The death screen draws a row of icons for the rooms you went through on your crusade. With
-    // no crusade loaded it tries anyway and crashes, but only once you got past the first room.
-    // Matching that exactly keeps every other death on the normal path, which matters because the
-    // same code also runs the lost-item penalty.
+    // The death screen draws a row of icons for the rooms you went through. With no crusade loaded
+    // it tries anyway and crashes, but only once you got past the first room. Matching that exactly
+    // keeps every other death on the normal path, where the same code runs the lost-item penalty.
     private static void SkipLevelNodesOutsideACrusade(ref int levels)
     {
         if (levels <= 0 || MapManager.Instance != null)

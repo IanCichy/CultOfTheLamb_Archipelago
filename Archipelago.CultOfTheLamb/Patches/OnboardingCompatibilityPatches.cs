@@ -6,7 +6,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Gets a save out of the ways the opening can stall and never recover. The tutorial assumes one fixed order which AP breaks
+// Gets a save out of the ways the opening can stall and never recover. The tutorial assumes one
+// fixed order, which AP breaks.
 internal static class OnboardingCompatibilityPatches
 {
     private const string BonesAndRitualGroup = "Objectives/GroupTitles/BonesAndRitual";
@@ -16,8 +17,7 @@ internal static class OnboardingCompatibilityPatches
     private static bool fragmentsPlaced;
     private static readonly HashSet<string> failedRepairs = new HashSet<string>();
 
-    // Same line as the plugin's tick: a save that never used Archipelago keeps the game's own
-    // handling.
+    // A save that never used Archipelago keeps the game's own handling
     internal static bool IsArchipelagoSave =>
         ArchipelagoPlugin.Instance?.Client?.IsConnected == true
         || AppliedItemStore.HasHistoryFor(SaveSlot.Current);
@@ -39,7 +39,7 @@ internal static class OnboardingCompatibilityPatches
         Run(nameof(CloseOutTutorialIfSkipped), () => CloseOutTutorialIfSkipped(data));
     }
 
-    // Each repair on its own, so one that throws can't stop the rest. Logged once per repair.
+    // Each repair on its own, so one that throws can't stop the rest
     private static void Run(string name, Action repair)
     {
         try
@@ -68,7 +68,6 @@ internal static class OnboardingCompatibilityPatches
         Log.LogInfo("[AP] Woolhaven needs the Rotburn Furnace, so it is unlocked for free.");
     }
 
-    // Turns casting on when the room that teaches it is out of reach
     private static void EnableCursesIfOwed(DataManager data)
     {
         if (data.RatauToGiveCurseNextRun)
@@ -77,7 +76,6 @@ internal static class OnboardingCompatibilityPatches
         }
     }
 
-    // Turns the base teleporter back on when the tutorial ended without it.
     private static void ReenableTeleporterIfStranded(DataManager data)
     {
         if (!data.ShowLoyaltyBars || !data.HasPerformedRitual)
@@ -98,7 +96,6 @@ internal static class OnboardingCompatibilityPatches
         }
     }
 
-    // Restarts day and night on a save whose tutorial ended with the clock still frozen.
     internal static void StartTheClockIfFrozen()
     {
         if (!TimeManager.PauseGameTime)
@@ -110,7 +107,6 @@ internal static class OnboardingCompatibilityPatches
         Log.LogInfo($"[AP] The game clock was frozen, day and night are running again.");
     }
 
-    // Completes a Build Temple step that is asking for a Temple you already have.
     private static void CreditTempleStepIfBuilt(DataManager data)
     {
         if (data.OnboardingFinished || !TutorialState.SaveOwnsAnyTemple(data))
@@ -156,7 +152,6 @@ internal static class OnboardingCompatibilityPatches
         Log.LogInfo("[AP] Completed the tutorial's Devotion step, since the meter has already been filled.");
     }
 
-    // Runs the tutorials closing step
     private static void CloseOutTutorialIfSkipped(DataManager data)
     {
         if (data.ShowLoyaltyBars
@@ -171,7 +166,6 @@ internal static class OnboardingCompatibilityPatches
         data.ShowLoyaltyBars = true;
         data.GivenLoyaltyQuestDay = TimeManager.CurrentDay;
 
-        // Restart the clock
         StartTheClockIfFrozen();
 
         Log.LogInfo("[AP] Closed out the tutorial");
@@ -222,8 +216,7 @@ internal static class OnboardingCompatibilityPatches
         TurnCastingOn(data, "it was still off from the tutorial");
     }
 
-    // The one place the teleporter is turned back on, so the furnace wait is always respected.
-    // True when it was off and is now on.
+    // The one place the teleporter is turned back on, so the furnace wait is always respected
     private static bool TurnTeleporterOn(DataManager data, string why)
     {
         if (data.UnlockBaseTeleporter || TutorialState.WaitingOnFurnace(data))
@@ -314,7 +307,7 @@ internal static class OnboardingCompatibilityPatches
                 && data.CompletedDoctrineStones == 0;
         }
 
-        // What the boss chest does for its own fragment
+        // Mirrors what the boss chest does for its own fragment
         private static void SpawnFragment(Vector3 position)
         {
             var pickUp = InventoryItem.Spawn(

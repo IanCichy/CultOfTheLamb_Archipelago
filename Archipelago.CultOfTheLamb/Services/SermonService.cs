@@ -5,18 +5,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Both halves of sermon randomization.
-/// </summary>
-/// <remarks>
-/// As a location, filling the sermon bar sends "Sermon Upgrade N" (see SermonUpgradePatch). As an
-/// item, a received sermon item calls UpgradeSystem.UnlockAbility for the upgrade it maps to.
-///
-/// The item -> UpgradeSystem.Type mapping arrives in slot data rather than hardcoded here, so
-/// adding or reordering upgrades on the Python side can't silently desync the two halves. Each
-/// entry is an ordered list: one element is a standalone upgrade, several make a progressive
-/// chain whose Nth copy grants the Nth tier.
-/// </remarks>
+// The item to UpgradeSystem.Type mapping arrives in slot data, so reordering upgrades on the Python
+// side can't desync the two halves. Each entry is an ordered list: one element is a standalone
+// upgrade, several make a progressive chain whose Nth copy grants the Nth tier.
 internal class SermonService : IService
 {
     private readonly ArchipelagoSession session;
@@ -24,7 +15,6 @@ internal class SermonService : IService
     private readonly long locationBaseId;
     private readonly int locationCount;
 
-    // Which tier of each progressive sermon chain comes next. See ProgressiveGrant
     private readonly ProgressiveGrant progressive = new();
 
     internal SermonService(
@@ -50,16 +40,11 @@ internal class SermonService : IService
         SendChecksUpTo(EarnedCount());
     }
 
-    // How many sermon upgrades this save has ever taken. It only goes up, and it keeps counting
-    // while disconnected, since the game takes back over and counts them itself
+    // Only goes up, and keeps counting while disconnected because the game counts them itself.
     private static int EarnedCount() => DataManager.Instance?.Doctrine_PlayerUpgrade_Level ?? 0;
 
-    // Pays for every sermon the save says was taken, so ones earned while disconnected still
-    // land.
-    //
-    // A sermon taken offline also hands out a real vanilla upgrade, since the choice screen
-    // isn't suppressed once Unregister runs, and catch-up pays the check on top. The player
-    // keeps that upgrade for free.
+    // A sermon taken offline also hands out a real vanilla upgrade, since the choice screen isn't
+    // suppressed after Unregister, and catch-up pays the check on top. The player keeps it free.
     private void SendChecksUpTo(int level)
     {
         if (level < 1)
@@ -82,7 +67,6 @@ internal class SermonService : IService
     public void Unregister()
     {
         SermonUpgradePatch.OnSermonUpgradeEarned -= HandleSermonUpgradeEarned;
-        // Hand the vanilla pick-an-upgrade flow back, so a disconnected save is playable.
         SermonUpgradePatch.Active = false;
         SermonUpgradePatch.CheckCount = 0;
         progressive.Clear();
@@ -92,8 +76,6 @@ internal class SermonService : IService
     {
         if (level < 1 || level > locationCount)
         {
-            // Past the last location the seed has. The vanilla game would be handing out
-            // blue hearts by now, and we just stop sending. Not an error.
             Log.LogInfo($"[AP] Sermon upgrade #{level} is beyond this seed's "
                 + $"{locationCount} sermon location(s) - nothing to send.");
             return;
@@ -104,7 +86,6 @@ internal class SermonService : IService
         CheckSender.Send(session, checkId);
     }
 
-    // Returns false if the item isn't a sermon item, so the caller can try other handlers
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemToUpgrades.TryGetValue(itemName, out var upgrades))
@@ -123,9 +104,9 @@ internal class SermonService : IService
             return true;
         }
 
-        // Not instant. That starts the game's reveal routine, which replays every pending reveal,
-        // so a batch of items on connect applied each heart upgrade several times. UpgradeReveal
-        // plays each one once instead.
+        // Not instant: that starts the game's reveal routine, which replays every pending reveal
+        // and would apply each heart upgrade once per item in a batch. UpgradeReveal plays each
+        // one once.
         var granted = UpgradeSystem.UnlockAbility(upgrade);
         if (granted)
         {

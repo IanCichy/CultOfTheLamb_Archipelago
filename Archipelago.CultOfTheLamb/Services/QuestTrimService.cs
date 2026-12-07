@@ -4,20 +4,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Takes most of the game's built-in follower quests out of rotation, leaving a curated slice.
-/// </summary>
-/// <remarks>
-/// Followers periodically offer one of ~87 hardcoded quests, such as cook three great meals or
-/// murder a specific follower at night. Most are busywork that pulls against what the multiworld
-/// wants. But turning a quest in is also the game's main source of follower loyalty XP
-/// (FollowerBrain.AddAdoration(AdorationActions.Quest)), so wiping them all starves follower
-/// leveling. Hence a trim with modes rather than a switch.
-///
-/// The lever is Quests.RemovedQuests, the developers' own kill switch: a private static
-/// List&lt;int&gt; of indices into Quests.QuestsAll, and the first filter inside Quests.GetQuest's
-/// eligibility loop. See DcplIdx 5a.
-/// </remarks>
+// Trims the follower quest pool with modes rather than a switch, since quests are the main source
+// of loyalty XP (FollowerBrain.AddAdoration(AdorationActions.Quest)). The lever is
+// Quests.RemovedQuests, the first filter in Quests.GetQuest's eligibility loop (DcplIdx 5a).
 internal class QuestTrimService : IService
 {
     // Matches worlds/cult_of_the_lamb/options.py VanillaFollowerQuests.
@@ -28,8 +17,7 @@ internal class QuestTrimService : IService
 
     private readonly int mode;
 
-    // The game's own RemovedQuests contents from before we touched it. Non-null means we have
-    // edited the list and owe a restore
+    // Non-null means we have edited RemovedQuests and owe a restore.
     private List<int> originalRemoved;
 
     private int keptCount;
@@ -47,8 +35,7 @@ internal class QuestTrimService : IService
 
         if (questsAll == null || removed == null)
         {
-            // Leave the game exactly as it is rather than half-trimming it. A renamed field in
-            // a game patch lands here, and a quieter quest log is not worth a broken one.
+            // A renamed field lands here. A quieter quest log isn't worth a broken one.
             Log.LogWarning("[AP] Could not reach Quests.QuestsAll / Quests.RemovedQuests - "
                 + "vanilla follower quests are unchanged this session.");
             return;
@@ -59,8 +46,7 @@ internal class QuestTrimService : IService
         var keep = BuildKeepSet(questsAll, storyQuests);
         keptCount = keep.Count;
 
-        // Mutate the existing list rather than replacing it. That is cheaper, and it can't be
-        // defeated by anything holding a cached reference to the old list.
+        // Mutated in place, so nothing holding a cached reference to the list is bypassed.
         for (var i = 0; i < questsAll.Count; i++)
         {
             if (!keep.Contains(i) && !removed.Contains(i))
@@ -81,9 +67,7 @@ internal class QuestTrimService : IService
             return;
         }
 
-        // Mandatory, not tidiness. Quests is a static class living for the whole process, so
-        // without this a disconnected session keeps playing with a trimmed quest table until
-        // the game is restarted.
+        // Quests is static for the whole process, so without this the trim outlives the session.
         var removed = Traverse.Create(typeof(Quests)).Field("RemovedQuests").GetValue<List<int>>();
         if (removed != null)
         {
@@ -96,11 +80,8 @@ internal class QuestTrimService : IService
         originalRemoved = null;
     }
 
-    // Which quest indices survive.
-    //
-    // Predicate-based, never a hardcoded index list. QuestsAll is a literal inline table, so a
-    // game patch inserting one entry would shift every index after it and silently start
-    // keeping the wrong quests. Types and the game's own StoryQuests list both survive that
+    // Predicate-based, never an index list, since a game patch inserting one entry into QuestsAll
+    // would shift every index after it.
     private HashSet<int> BuildKeepSet(List<ObjectivesData> questsAll, List<int> storyQuests)
     {
         var keep = new HashSet<int>();
@@ -109,10 +90,8 @@ internal class QuestTrimService : IService
             return keep;
         }
 
-        // Story chains (Sozo, the lovers, the rivalries) survive everything but `none`. They
-        // have to be kept explicitly. A new chain spawns through GetNewStory -> GetQuest with
-        // the story entry as targetQuest, and that path checks list.Contains(targetQuest) -
-        // exactly what RemovedQuests nulls out.
+        // Story chains survive everything but `none`, and must be kept explicitly: GetNewStory ->
+        // GetQuest checks list.Contains(targetQuest), which RemovedQuests nulls out.
         if (storyQuests != null)
         {
             keep.UnionWith(storyQuests);
@@ -123,9 +102,9 @@ internal class QuestTrimService : IService
             return keep;
         }
 
-        // ThinTrickle. Rituals and crusade collections are the two families that read as "go do
-        // the thing you were going to do anyway", and Objectives_CollectItem is the only family
-        // that pays out an item on turn-in (interaction_FollowerInteraction.cs:618).
+        // ThinTrickle. Rituals and crusade collections ask for what you'd do anyway, and
+        // Objectives_CollectItem pays out an item on turn-in
+        // (interaction_FollowerInteraction.cs:618).
         for (var i = 0; i < questsAll.Count; i++)
         {
             if (questsAll[i] is Objectives_PerformRitual or Objectives_CollectItem)

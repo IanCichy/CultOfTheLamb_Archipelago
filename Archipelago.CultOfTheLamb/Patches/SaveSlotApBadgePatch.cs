@@ -6,17 +6,8 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Badges the save select rows that Archipelago has played on
-/// </summary>
-/// <remarks>
-/// AP saves must stay connected, so players need to tell them apart before loading one. The game
-/// already badges a beaten save, and this is the same idea.
-///
-/// Reads AppliedItemStore instead of the save, since the menu has no save loaded.
-///
-/// The badge clones the game's completion badge to keep its layout. Same trick as MenuButtonPatch.
-/// </remarks>
+// Badges the save select rows Archipelago has played on, since AP saves must stay connected and
+// players need to tell them apart. Reads AppliedItemStore, because the menu has no save loaded.
 [HarmonyPatch]
 internal static class SaveSlotApBadgePatch
 {
@@ -100,8 +91,7 @@ internal static class SaveSlotApBadgePatch
             return;
         }
 
-        // Search the donor's parent, where the clone goes. slot.transform only finds direct
-        // children, so it would miss the badge and spawn a new one every time
+        // slot.transform only finds direct children, so searching it spawns a new badge each time.
         var parent = donor.transform.parent;
         var existing = parent == null ? null : parent.Find(BadgeName);
         if (existing != null)
@@ -137,8 +127,7 @@ internal static class SaveSlotApBadgePatch
         badge.SetActive(true);
     }
 
-    // Replaces every image on the clone, or it still looks like the beaten badge. False when our
-    // sprite is missing, so the caller drops the clone
+    // Every image, or the clone still looks like the beaten badge. False when our sprite is missing.
     private static bool SwapSprite(GameObject badge)
     {
         var sprite = ApAssets.IconSprite();

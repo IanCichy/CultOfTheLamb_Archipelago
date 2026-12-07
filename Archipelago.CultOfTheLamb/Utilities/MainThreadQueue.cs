@@ -3,20 +3,13 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Runs work on Unity's main thread that was handed over from the websocket thread.
-/// </summary>
-/// <remarks>
-/// Teardown reaches into save data, and collections like PlayerFoundTrinkets are plain Lists the
-/// main thread iterates, so writing from a socket callback can throw mid-enumeration.
-///
-/// Same idea as ArchipelagoItemLogicController's item queue, for the paths without their own.
-/// </remarks>
+// Runs work on Unity's main thread that was handed over from the websocket thread. Teardown
+// reaches into save data, and collections like PlayerFoundTrinkets are plain Lists the main thread
+// iterates, so writing from a socket callback can throw mid-enumeration.
 internal static class MainThreadQueue
 {
     private static readonly Queue<Action> pending = new();
 
-    // Queues work for the next drain. Safe to call from any thread, and null is ignored
     internal static void Enqueue(Action work)
     {
         if (work == null)
@@ -30,7 +23,6 @@ internal static class MainThreadQueue
         }
     }
 
-    // Runs everything queued. Called each frame from the plugin, and does nothing once empty
     internal static void Drain()
     {
         while (true)
@@ -52,8 +44,7 @@ internal static class MainThreadQueue
             }
             catch (Exception e)
             {
-                // Never let one failed item stop the rest of the queue. The work in here is
-                // things like handing a player their save data back.
+                // Never let one failed item stop the rest of the queue.
                 Log.LogError($"[AP] Queued main-thread work failed: {e}");
             }
         }

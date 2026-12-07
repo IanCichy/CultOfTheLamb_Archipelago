@@ -8,46 +8,30 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Marks shop slots that are Archipelago checks, with the AP logo on the slot and the item's name
-/// in the buy prompt. Without it, you can't tell whether buying a slot sends a check.
-/// </summary>
-/// <remarks>
-/// A shop can load before or after connecting, so there are two ways in: the shop opening while
-/// connected, or connecting while standing in one. Both queue the shop and Tick does the work over
-/// the next few frames, since the card art doesn't exist yet when the shop starts.
-///
-/// Item names come from one scout on connect. Scouting is async and the prompt is rebuilt every
-/// frame, so there's no chance to look them up on the spot.
-/// </remarks>
+// A shop can load before or after connecting, so both paths queue it and Tick decorates it over
+// the next few frames, since the card art doesn't exist yet when the shop starts. Item names come
+// from one scout on connect, because the prompt is rebuilt every frame.
 internal class ShopIconService : IService
 {
     private readonly ArchipelagoSession session;
     private readonly Dictionary<string, long> cardToCheckId;
 
-    // What the multiworld put at each location. Shared with CheckNotifier rather than scouted
-    // twice. See ScoutCache.
+    // Shared with CheckNotifier rather than scouted twice.
     private readonly ScoutCache scouts;
 
-    // Everything we've changed about a shop, so a disconnect can put it back rather than
-    // leaving AP logos sitting in a now-vanilla shop.
+    // Undone on disconnect, so AP logos don't stay in a now-vanilla shop.
     private readonly List<SlotEdit> edits = new();
 
-    // Shops waiting to be decorated, with how many frames we've tried. A shop leaves the queue
-    // once every eligible slot is marked, or once it's clear nothing is coming.
     private readonly List<PendingShop> pending = new();
 
-    // ~half a second at 60fps. Long enough for a shop's visuals to finish spawning, short
-    // enough that an artless slot doesn't get retried all session.
+    // About half a second at 60fps, long enough for a shop's visuals to finish spawning.
     private const int MaxDecorateAttempts = 30;
 
-    // The buy prompt names the card, not its contents. The item is already spelled out on the
-    // panel floating above the slot, and repeating it makes for a long one-line prompt.
+    // The item is already spelled out on the panel above the slot, so the prompt stays short.
     private const string CardName = "AP Tarot";
 
-    // Shown until the scout lands, and only until then. Once we know what a slot holds, the
-    // item's own name is the card's name. Doubles as the loading state, which is why it reads
-    // like flavor rather than like an error.
+    // Shown until the scout lands. It doubles as the loading state, so it reads like flavor
+    // rather than an error.
     private const string PendingTitle = "The Multiworld's Binding";
     private const string PendingLore = "Weakness begs exploitation.";
 
@@ -85,7 +69,6 @@ internal class ShopIconService : IService
         RestoreSwappedSprites();
     }
 
-    // Called every frame from the plugin's Update. Does nothing once shops settle
     internal void Tick()
     {
         if (pending.Count == 0)
@@ -135,8 +118,7 @@ internal class ShopIconService : IService
         Enqueue(manager);
     }
 
-    // Marks every eligible slot in a shop. Returns true once there's nothing left to do, which
-    // takes the shop off the retry queue
+    // Returns true once there's nothing left to do, which takes the shop off the retry queue.
     private bool Decorate(shopKeeperManager manager)
     {
         if (manager == null || manager.itemSlots == null)
@@ -150,8 +132,7 @@ internal class ShopIconService : IService
 
         foreach (var slot in manager.itemSlots)
         {
-            // Slots for cards the player already owns get hidden by InitTarotShop rather than
-            // removed, so inactive ones are still in the array.
+            // InitTarotShop hides owned cards' slots rather than removing them.
             if (slot == null || !slot.activeInHierarchy)
             {
                 continue;
@@ -171,8 +152,8 @@ internal class ShopIconService : IService
                 continue;
             }
 
-            // A location the server already has is no longer a check, even if the slot is still
-            // standing there (an AP-granted card unlocks without the shop noticing).
+            // The slot can still stand after its location is checked, since an AP-granted card
+            // unlocks without the shop noticing.
             if (session.Locations.AllLocationsChecked.Contains(checkId))
             {
                 skipped++;
@@ -200,9 +181,6 @@ internal class ShopIconService : IService
     }
 
     // Returns false if there's nothing to mark yet, and the caller retries for a few frames.
-    // Two steps, because a slot draws its card in two layers: swap the sprite underneath, then
-    // switch off the Spine skeleton painting a card's face over it. The first alone leaves the
-    // vanilla face covering ours
     private bool ApplyIcon(GameObject slot)
     {
         var renderer = FindArtRenderer(slot);
@@ -234,12 +212,9 @@ internal class ShopIconService : IService
         return true;
     }
 
-    // A plain SpriteRenderer holds the card back and a Spine skeleton on top paints its face,
-    // so replacing the sprite alone leaves the face covering the logo.
-    //
-    // Only runs on slots that are open AP checks, which are always tarot cards, so it can't
-    // strip an animation off an ordinary stall. Buying a card destroys its slot outright
-    // (Interaction_BuyItem.Activate), so nothing turns these back on mid-session
+    // A Spine skeleton paints the card's face over the sprite, so swapping the sprite alone
+    // leaves the vanilla face covering the logo. Buying destroys the slot outright
+    // (Interaction_BuyItem.Activate), so nothing turns these back on mid-session.
     private int HideSpineArt(GameObject slot)
     {
         var hidden = 0;
@@ -259,10 +234,9 @@ internal class ShopIconService : IService
         return hidden;
     }
 
-    // The renderer drawing the item for sale, found by checking enabled. A tarot slot's own
-    // SpriteRenderer, the one InventoryItemDisplay.SetImage writes to, is disabled and draws
-    // nothing, so writing to it does nothing. Of the rest, the biggest sprite is the item, since
-    // shadows, highlights and price pips are smaller. F1 in a shop dumps it
+    // The SpriteRenderer InventoryItemDisplay.SetImage writes to is disabled on tarot slots. Of
+    // the enabled ones, the biggest sprite is the item, since shadows, highlights and price pips
+    // are smaller. F1 in a shop dumps it.
     private static SpriteRenderer FindArtRenderer(GameObject slot)
     {
         SpriteRenderer best = null;
@@ -277,8 +251,7 @@ internal class ShopIconService : IService
 
             var size = candidate.sprite.bounds.size;
 
-            // In world units, so a child scaled down doesn't get picked over the real art
-            // just because its source sprite has more pixels.
+            // World units, so a scaled-down child with a bigger source sprite isn't picked.
             var scale = candidate.transform.lossyScale;
             var area = Mathf.Abs(size.x * scale.x) * Mathf.Abs(size.y * scale.y);
 
@@ -298,7 +271,6 @@ internal class ShopIconService : IService
     {
         foreach (var entry in edits)
         {
-            // Shops get torn down with their scene, so most of these are gone by now.
             if (entry.Renderer != null)
             {
                 entry.Renderer.sprite = entry.Original;
@@ -313,10 +285,8 @@ internal class ShopIconService : IService
         edits.Clear();
     }
 
-    // Names the Archipelago item rather than the tarot card. Replacing rather than appending,
-    // because the slot is a location and what buying it produces is whatever the multiworld put
-    // there. Rebuilt through the game's own format string and cost formatter so it stays
-    // localized. Runs from the Label getter, which the game polls, so it stays cheap
+    // Rebuilt through the game's own format string and cost formatter so it stays localized.
+    // The game polls the Label getter, so this stays cheap.
     private void HandleLabelBuilt(Interaction_BuyItem buyItem)
     {
         if (buyItem == null)
@@ -336,12 +306,8 @@ internal class ShopIconService : IService
             buyItem, string.Format(ScriptLocalization.UI_ItemSelector_Context.Buy, CardName, cost));
     }
 
-    // Rewrites the panel over a slot, which normally describes the tarot card. None of that is
-    // what buying the slot does anymore.
-    //
-    // This panel is where the check's details go, since it has room and it's what you read before
-    // buying. The item takes the card name spot, who it's for goes in the flavor line, and the
-    // location goes in the body
+    // The panel normally describes the tarot card. The item takes the name spot, who it's for
+    // goes in the flavor line, and the location goes in the body.
     private void HandleTarotDisplayBuilt(UITarotDisplay display, TarotCards.Card card)
     {
         if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
@@ -349,8 +315,6 @@ internal class ShopIconService : IService
             return;
         }
 
-        // Before the scout lands, one server round trip after connecting, there's nothing to
-        // name. The vanilla-styled header stands in rather than an empty card.
         if (scouts == null || !scouts.TryGet(checkId, out var scouted))
         {
             ShopSlotDisplayPatch.SetTarotDisplayText(
@@ -358,9 +322,7 @@ internal class ShopIconService : IService
             return;
         }
 
-        // Every one of these comes from another world and is arbitrary text, so a '<' in any of
-        // them would be read as a tag. The location name is the worst of the three, since it
-        // sits inside our own <i> pair.
+        // These come from other worlds as arbitrary text, so a '<' would be read as a tag.
         var recipient = scouted.ForLocalPlayer
             ? "~ for you ~"
             : $"~ for {ApColors.Tint(scouted.PlayerName, ApColors.InfoHex)} "
@@ -373,9 +335,8 @@ internal class ShopIconService : IService
             $"<i>{ApColors.Sanitize(scouts.LocationName(checkId))}</i>");
     }
 
-    // Whether a card's shop slot has been spent, for the TrinketUnlocked override. True once
-    // its check is sent, false while it's still there to buy, and null for cards this seed
-    // doesn't map at all, which are left entirely to the game
+    // For the TrinketUnlocked override. Null for cards this seed doesn't map, which are left
+    // entirely to the game.
     private bool? SlotIsSpent(TarotCards.Card card)
     {
         if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
@@ -390,8 +351,8 @@ internal class ShopIconService : IService
     {
         checkId = 0;
 
-        // customItemForSale slots are built at runtime and Activate() bails on them, so they
-        // can never send a check, and marking one would be a lie. Matches ShopPurchasePatch.
+        // Activate() bails on customItemForSale slots, so they can never send a check. Matches
+        // ShopPurchasePatch.
         if (buyItem.customItemForSale)
         {
             return false;
@@ -406,10 +367,7 @@ internal class ShopIconService : IService
         return cardToCheckId.TryGetValue(entry.Card.ToString(), out checkId);
     }
 
-    /// <summary>
-    /// One change to undo on disconnect. Either a sprite we replaced, or a renderer we switched
-    /// off.
-    /// </summary>
+    // Either a sprite we replaced or a renderer we switched off.
     private class SlotEdit
     {
         internal SpriteRenderer Renderer;

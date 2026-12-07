@@ -5,14 +5,13 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// Controls how Divine Inspiration points are earned. Patches the AbilityPoints setter rather
-/// than where PlayerFarming adds a point, since the setter catches every path.
+// Patches the AbilityPoints setter rather than where PlayerFarming adds a point, since the
+// setter catches every path that earns one.
 internal static class DivineInspirationPatch
 {
     // Filling the meter is what earns the check, whether or not the point is kept.
     internal static Action PointEarned;
 
-    // True while Archipelago owns the point supply, in every granting mode.
     internal static bool WithholdPoints;
 
     // Without this, a point from the multiworld would pay out a check and double-count.
@@ -56,8 +55,7 @@ internal static class DivineInspirationPatch
         }
     }
 
-    /// Reports the meter fill, then swallows the point if this seed withholds. Decreases always
-    /// pass through, or the player could not spend granted points.
+    // Decreases always pass through, or the player could not spend granted points.
     [HarmonyPatch(typeof(UpgradeSystem), nameof(UpgradeSystem.AbilityPoints),
         MethodType.Setter)]
     internal static class AbilityPointSetter
@@ -106,8 +104,8 @@ internal static class DivineInspirationPatch
         }
     }
 
-    /// Caps what the next point costs. Vanilla climbs to 465, roughly 24,000 Devotion for the
-    /// whole tree, so capping only the top leaves the early curve alone.
+    // Vanilla climbs to 465, roughly 24,000 Devotion for the whole tree, so capping only the top
+    // leaves the early curve alone.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.GetTargetXP))]
     internal static class DevotionCost
     {
@@ -122,7 +120,6 @@ internal static class DivineInspirationPatch
     }
 
 
-    // True while the player still has DI related checks to send
     internal static bool ChecksRemain
     {
         get
@@ -132,9 +129,9 @@ internal static class DivineInspirationPatch
         }
     }
 
-    /// Keeps the meter fillable while Archipelago still has checks to earn, since the multiworld
-    /// can finish the tree before you have sent them all. Not while a point is held, or the
-    /// Shrine opens the tree instead of paying out (BuildingShrine.cs:444-456).
+    // Keeps the meter fillable while checks remain, since the multiworld can finish the tree
+    // first. Not while a point is held, or the Shrine opens the tree instead of paying out
+    // (BuildingShrine.cs:444-456).
     [HarmonyPatch(typeof(GameManager), nameof(GameManager.HasUnlockAvailable))]
     internal static class KeepMeterFilling
     {

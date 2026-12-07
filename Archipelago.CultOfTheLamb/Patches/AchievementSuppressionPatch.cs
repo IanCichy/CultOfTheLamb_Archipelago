@@ -3,8 +3,8 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Stop Steam Achievements from unlocking if a player doesn't want to get them
-// for essentially free. The game itself has no way to turn them off, so this patch is the only way to do it.
+// Holds back Steam achievements for players who don't want them handed out by the multiworld.
+// The game has no setting to turn them off.
 internal static class AchievementSuppression
 {
     internal static bool BlockAchievements { get; private set; }
@@ -14,9 +14,8 @@ internal static class AchievementSuppression
     // (GameManager.cs:262, :280), so loading in before connecting would unlock them.
     private static bool sessionDecided;
 
-    // Unlock attempts blocked this session, shown in the F9 dump. The game re-asks for every
-    // achievement it already counts as earned on each scene load, so this climbs steadily and
-    // only the first block is logged.
+    // The game re-asks for every earned achievement on each scene load, so this climbs steadily
+    // and only the first block is logged. The F9 dump shows the count.
     internal static int HeldBack { get; private set; }
 
     internal static void Apply(bool allowAchievements)
@@ -40,7 +39,6 @@ internal static class AchievementSuppression
     internal static bool ShouldHold() =>
         sessionDecided ? BlockAchievements : AppliedItemStore.HasHistoryFor(SaveSlot.Current);
 
-    // Every achievement should pass through here
     [HarmonyPatch(typeof(AchievementsWrapper), nameof(AchievementsWrapper.UnlockAchievement))]
     internal static class AchievementsWrapperUnlockPatch
     {

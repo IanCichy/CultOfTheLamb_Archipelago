@@ -6,27 +6,13 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Stops a crusade room asking for two podiums of a kind the seed can only fill once
-/// </summary>
-/// <remarks>
-/// Interaction_WeaponChoice rerolls up to 50 times until its offer differs from the other
-/// podium. With one granted curse that never happens, and the fallback leaves a weapon in a
-/// podium still marked as a curse. That podium shows 0 damage and 0 speed and equips into the
-/// curse slot.
-///
-/// Weapons and curses share one TypeOfWeapon field, so they can never match. A room with one of
-/// each always passes on the first try, so we set that mix before anything rolls.
-///
-/// Only choice rooms and chests compare against neighbors, so the crusade's opening podiums are
-/// left alone. So is the Cursed Crusade fleece, which turns every podium into a curse whatever we
-/// set. The room just loses a pedestal.
-/// </remarks>
+// Interaction_WeaponChoice rerolls up to 50 times until its offer differs from the other podium,
+// and with one granted curse the fallback leaves a weapon in a curse-marked podium. Weapons and
+// curses share TypeOfWeapon, so a room with one of each always passes on the first try.
 [HarmonyPatch(typeof(Interaction_WeaponSelectionPodium),
     nameof(Interaction_WeaponSelectionPodium.OnEnableInteraction))]
 internal static class PodiumTypeBalancePatch
 {
-    // The podiums Interaction_WeaponChoice compares against. Set on the prefab
     private static readonly AccessTools.FieldRef<Interaction_WeaponSelectionPodium,
         Interaction_WeaponSelectionPodium[]> OtherOptions =
         AccessTools.FieldRefAccess<Interaction_WeaponSelectionPodium,
@@ -36,7 +22,6 @@ internal static class PodiumTypeBalancePatch
     private static readonly FieldInfo ChestOptions =
         AccessTools.Field(typeof(Interaction_WeaponChoiceChest), "otherWeaponOptions");
 
-    // Only warn once about a room we can't fill
     private static bool warnedUnfillable;
 
     [HarmonyPostfix]
@@ -52,8 +37,8 @@ internal static class PodiumTypeBalancePatch
         }
     }
 
-    // Runs for every podium and decides for the whole room, setting a neighbor's Type before its
-    // own coin flip. Has to run each time, since only the last podium sees every Type resolved
+    // Decides for the whole room, setting a neighbor's Type before its own coin flip. Runs for
+    // every podium, since only the last one sees every Type resolved.
     private static void Decide(Interaction_WeaponSelectionPodium self)
     {
         if (EquipmentPoolPatch.WeaponOfferCount == null
@@ -97,13 +82,11 @@ internal static class PodiumTypeBalancePatch
         var onCurses = Seated(members, Interaction_WeaponSelectionPodium.Types.Curse);
 
 #if AP_DEBUG_KEYS
-        // Every podium in the room prints this, so debug builds only
         Log.LogInfo($"[AP] Crusade room: {members.Count} podium(s), the game wants {onWeapons} "
             + $"on weapons and {onCurses} on curses. This seed can offer {Describe(weapons)} "
             + $"weapon and {Describe(curses)} curse choices.");
 #endif
 
-        // Weapons can fill as many podiums as there are different weapons, and the same for curses
         if (onWeapons <= weapons && onCurses <= curses)
         {
             return;
@@ -112,8 +95,8 @@ internal static class PodiumTypeBalancePatch
         Rebalance(members, weapons, curses);
     }
 
-    // Gives out weapon and curse podiums only as far as each can be filled. A podium that already
-    // rolled stays as it is. Ties go to Weapon, since weapon podiums are never deleted
+    // A podium that already rolled stays as it is. Ties go to Weapon, since weapon podiums are
+    // never deleted.
     private static void Rebalance(
         List<Interaction_WeaponSelectionPodium> members,
         int weapons,
@@ -164,7 +147,6 @@ internal static class PodiumTypeBalancePatch
         }
     }
 
-    // Every podium competing with this one for a different offer
     private static List<Interaction_WeaponSelectionPodium> Members(
         Interaction_WeaponSelectionPodium self)
     {
@@ -197,7 +179,6 @@ internal static class PodiumTypeBalancePatch
             .ToList();
     }
 
-    // Whether the podium has already picked its offer
     private static bool Rolled(Interaction_WeaponSelectionPodium podium)
         => podium.TypeOfWeapon != EquipmentType.None;
 

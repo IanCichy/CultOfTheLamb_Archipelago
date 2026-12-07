@@ -2,19 +2,16 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Opens dungeon regions by writing to DataManager.Instance.UnlockedDungeonDoor (DcplIdx 3).
-// Region 0 in regionOrder is free from connect. The rest open in order as Progressive Bishop's
-// Domain copies arrive, or each as its own named item arrives.
+// Writes DataManager.Instance.UnlockedDungeonDoor (DcplIdx 3). Region 0 is free; the rest open in
+// order as Progressive Bishop's Domain copies arrive, or each on its own named item.
 internal class RegionUnlockService : IService
 {
     private readonly List<string> regionOrder;
     private readonly bool gated;
-    // Item name -> region, for region_access_items: named. Empty for a progressive seed.
     private readonly Dictionary<string, string> regionItems;
     private int unlockedCount;
 
-    // Which item a sealed door is waiting on, for its label. Static because the door patch has
-    // no client to ask, and cleared with the session.
+    // Static because the door patch has no client to ask. Cleared with the session.
     private static readonly Dictionary<FollowerLocation, string> keyItems =
         new Dictionary<FollowerLocation, string>();
 
@@ -48,8 +45,7 @@ internal class RegionUnlockService : IService
             Log.LogWarning("[AP] RegionUnlockService: no regionOrder in slot data, nothing to unlock.");
             return;
         }
-        // Enforce locking only once we know the seed's region order. Otherwise the door
-        // patches would hold every managed region shut with no way to open them.
+        // Without the region order the door patches would hold every managed region shut.
         RegionLockState.Active = true;
 
         // all_unlocked has no Bishop's Domain items, so every region opens now.
@@ -73,13 +69,12 @@ internal class RegionUnlockService : IService
 
     public void Unregister()
     {
-        // Stop enforcing locks on disconnect so the save is playable as vanilla again.
+        // Stop enforcing on disconnect so the save plays as vanilla.
         RegionLockState.Reset();
         keyItems.Clear();
     }
 
-    // A named domain item opens its own region, whatever order it arrives in. Opening is a set
-    // add, so a replay is harmless.
+    // Opening is a set add, so arrival order and replays don't matter.
     internal bool TryUnlockByItem(string itemName)
     {
         if (itemName == null || !regionItems.TryGetValue(itemName, out var region))
@@ -91,7 +86,6 @@ internal class RegionUnlockService : IService
         return true;
     }
 
-    // Call when a Progressive Bishop's Domain item is received
     internal void UnlockNextRegion()
     {
         if (regionOrder == null || unlockedCount >= regionOrder.Count)
@@ -119,8 +113,7 @@ internal class RegionUnlockService : IService
             return;
         }
 
-        // Record it first. The door patches read RegionLockState, and marking it unlocked
-        // is what stops them from stripping the entry back out again.
+        // First, since marking it unlocked is what stops the door patches stripping it back out.
         RegionLockState.MarkUnlocked(location);
 
         if (!DataManager.Instance.UnlockedDungeonDoor.Contains(location))
@@ -130,8 +123,6 @@ internal class RegionUnlockService : IService
         }
         else
         {
-            // Log this case too. Staying silent when the door was already in the save made
-            // "did that item actually do anything?" impossible to answer from the log.
             Log.LogInfo($"[AP] Region {regionName} ({location}) was already open in the save "
                 + "- now also unlocked by Archipelago.");
         }

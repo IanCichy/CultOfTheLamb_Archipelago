@@ -2,25 +2,15 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Static view of which regions Archipelago currently allows, so Harmony patches (which are
-/// static and have no reference to the session) can consult it.
-/// </summary>
-/// <remarks>
-/// RegionUnlockService owns the writes. The patches only read.
-///
-/// Unlocking alone isn't enough to gate regions. Interaction_BaseDungeonDoor.OnInteract() opens
-/// a door purely on the follower-count requirement (HaveFollowers), never consulting
-/// UnlockedDungeonDoor, so without an explicit block the player opens an AP-locked door.
-/// </remarks>
+// Which regions Archipelago currently allows, static so Harmony patches can consult it, written
+// only by RegionUnlockService. Unlocking alone isn't enough to gate regions:
+// Interaction_BaseDungeonDoor.OnInteract() opens a door purely on the follower-count requirement
+// (HaveFollowers), never consulting UnlockedDungeonDoor, so an AP-locked door needs a real block.
 internal static class RegionLockState
 {
     private static readonly HashSet<FollowerLocation> unlocked = new();
 
-    // Whether an AP session is managing regions.
-    //
-    // Locking is enforced only while this is true, or a disconnected session would have every
-    // door permanently locked
+    // Locking is enforced only while this is true, or a disconnected session locks every door
     internal static bool Active { get; set; }
 
     internal static void Reset()
@@ -34,16 +24,13 @@ internal static class RegionLockState
         unlocked.Add(location);
     }
 
-    // True for the 4 base-game Bishop regions, the only ones AP gates.
-    //
-    // Asks the region table, not the check-id map. Which dungeons exist is game knowledge, true
-    // before a connection, where the id map is seed data and empty until one
+    // True for the 4 base-game Bishop regions, the only ones AP gates. Asks the region table and
+    // not the check-id map, because which dungeons exist is game knowledge, true before a connect
     internal static bool IsManaged(FollowerLocation location) =>
         RegionMapping.RegionToDungeonLocation.ContainsValue(location);
 
     internal static bool IsUnlocked(FollowerLocation location) => unlocked.Contains(location);
 
-    // True when AP is actively holding this door shut
     internal static bool IsLockedByArchipelago(FollowerLocation location) =>
         Active && IsManaged(location) && !IsUnlocked(location);
 }

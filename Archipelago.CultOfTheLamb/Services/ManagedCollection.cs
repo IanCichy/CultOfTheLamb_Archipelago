@@ -3,44 +3,24 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// The game-side collection a <see cref="ManagedCollection{T}"/> manages.
-/// </summary>
-/// <typeparam name="T">The game enum stored in the collection, such as TarotCards.Card.</typeparam>
-/// <remarks>
-/// Three operations is all the state machine needs, which lets different storage shapes
-/// plug in as small adapters: a List of enums, a List of ints, a system with its own methods.
-/// </remarks>
+// Three operations is all the state machine needs, so different storage shapes plug in as small
+// adapters: a List of enums, a List of ints, a system with its own methods.
 internal interface IManagedBacking<T> where T : struct, Enum
 {
-    // False when there's no save to read. Callers treat it as "try again next tick", because
-    // writing into a save that isn't loaded is how debt lands on the wrong file
+    // Writing into an unloaded save lands debt on the wrong file, so callers retry next tick
     bool IsAvailable { get; }
 
-    // Puts an entry back. Returns false if it was already there
     bool Add(T value);
 
-    // Takes an entry out. Returns false if it wasn't there
     bool Remove(T value);
 }
 
-/// <summary>
-/// Holds part of a game collection outside the save, so Archipelago can hand it out instead
-/// </summary>
-/// <typeparam name="T">The game enum stored in the collection, such as TarotCards.Card.</typeparam>
-/// <remarks>
-/// Fleeces, follower forms, doctrines, structures and outfits all work the same way.
-///
-/// The game only offers you something you don't already own. So if an Archipelago grant were
-/// unlocked for real, it would close that door and strand the check behind it. Grants are kept in
-/// granted instead, and lent to whatever needs to see them.
-///
-/// Emptying the collection changes real save data, so everything taken out is put back on
-/// disconnect.
-///
-/// If a system has one reward method to intercept, like sermons, patch that instead. This is for
-/// collections that can only be fixed up after the fact.
-/// </remarks>
+// Holds part of a game collection outside the save so Archipelago can hand it out instead, for
+// fleeces, follower forms, doctrines, structures and outfits. The game only offers you something
+// you don't already own, so unlocking a grant for real would close that door and strand the check
+// behind it, which is why grants live in `granted` and are only lent out. Emptying the collection
+// changes real save data, so everything taken out is put back on disconnect. If a system has one
+// reward method to intercept, like sermons, patch that instead.
 internal class ManagedCollection<T> where T : struct, Enum
 {
     private readonly string collectionKey;
@@ -51,23 +31,17 @@ internal class ManagedCollection<T> where T : struct, Enum
     // Every entry this seed owns, whether or not its check lives on the entry
     private readonly HashSet<T> managed;
 
-    // What we took off the player, so it can be handed back. Only entries that were
-    // unlocked before we touched them
+    // What we took off the player, so it can be handed back. Only entries already unlocked
     private readonly HashSet<T> revoked = new();
 
-    // What Archipelago has handed over this session. The game's own collection never learns
-    // about it. See the class summary
     private readonly HashSet<T> granted = new();
 
-    // Which save `revoked` was taken from. The player can load a different save without
-    // reconnecting, and entries owed to one save must never be written into another
+    // Entries owed to one save must never be written into another, and saves can switch mid-session
     private int saveSlot;
 
-    // Set whenever the debt changes, cleared once Tick has written it out. Batched because the
-    // connect-time item replay grants dozens in a row, each otherwise rewriting the whole file
+    // Batched, because the connect-time item replay grants dozens in a row
     private bool debtDirty;
 
-    // noun is what one entry is called, for log lines the player reads.
     // legacyKey is explained on ManagedCollectionStore.Owed
     internal ManagedCollection(
         string collectionKey,
@@ -83,19 +57,16 @@ internal class ManagedCollection<T> where T : struct, Enum
         this.managed = new HashSet<T>(managed);
     }
 
-    // What Archipelago has handed over. Lent to the places that need to see it
     internal IReadOnlyCollection<T> Granted => granted;
 
     internal bool IsManaged(T value) => managed.Contains(value);
 
-    // Takes every managed entry out of the save and starts the session's bookkeeping. Co-op
-    // cards and DLC entries in a non-DLC seed are left exactly as the player had them
+    // Co-op cards and DLC entries in a non-DLC seed are left exactly as the player had them
     internal void Begin()
     {
         saveSlot = SaveSlot.Current;
 
-        // Anything an earlier session took and never gave back is still owed. Folded in before
-        // revoking so a session that ended in a crash doesn't cost the player anything.
+        // Folded in before revoking, so a session that ended in a crash costs the player nothing
         revoked.UnionWith(ManagedCollectionStore.Owed<T>(collectionKey, saveSlot, legacyKey));
 
         RevokeManaged();
@@ -108,8 +79,6 @@ internal class ManagedCollection<T> where T : struct, Enum
         Restore();
     }
 
-    // Into our own set rather than the game's collection, so the game keeps offering the entry
-    // and the check riding on it stays reachable. Replays safely, since it is a set Add
     internal void Grant(T value)
     {
         if (granted.Add(value))
@@ -118,11 +87,9 @@ internal class ManagedCollection<T> where T : struct, Enum
         }
     }
 
-    // Keeps the invariant true: no entry this seed manages is ever in the game's collection.
-    // Begin establishes it once, but GameManager.Awake re-seeds fifteen default tarot cards
-    // whenever the collection is empty (GameManager.cs:175), which is exactly the state we
-    // leave a fresh save in. A sweep rather than a hook on Awake or OnLoadComplete, which are
-    // ordering-sensitive and miss anything else that writes to the collection
+    // Keeps the invariant true: no managed entry is ever in the game's collection.
+    // GameManager.Awake re-seeds fifteen default tarot cards whenever the collection is empty
+    // (GameManager.cs:175), the exact state a fresh save is in. A sweep, not a fragile hook
     internal void Tick()
     {
         if (!backing.IsAvailable)
@@ -145,8 +112,7 @@ internal class ManagedCollection<T> where T : struct, Enum
                 continue;
             }
 
-            // Already accounted for. The game handed back something we'd taken, or something
-            // Archipelago had granted. Owed either way, just not newly.
+            // Owed either way: the game handed back something we took, or something we granted
             if (revoked.Contains(value) || granted.Contains(value))
             {
                 continue;
@@ -189,17 +155,14 @@ internal class ManagedCollection<T> where T : struct, Enum
             taken++;
         }
 
-        // Recorded now rather than at disconnect. The game autosaves throughout, so from this
-        // point the save on disk is already missing these, and the store is the only thing that
-        // still knows they're owed if the process dies.
+        // Recorded now, not at disconnect. The game autosaves, so only the store still knows
         PersistDebt();
 
         Log.LogInfo($"[AP] Revoked {taken} {noun}(s) - they come from the multiworld now. "
             + "They're returned if you disconnect.");
     }
 
-    // What we took off the save, and what Archipelago granted. Grants are saved too because they
-    // only live in memory, and quitting to desktop skips teardown, so the player would lose them
+    // Grants are persisted too: they only live in memory, and quitting to desktop skips teardown
     private void PersistDebt()
     {
         var owed = new HashSet<T>(revoked);
@@ -209,8 +172,7 @@ internal class ManagedCollection<T> where T : struct, Enum
         debtDirty = false;
     }
 
-    // A different save is loaded than the one we took from. That save is no longer in memory,
-    // so its debt goes to the store and the new one gets the same treatment at connect
+    // The old save is no longer in memory, so its debt goes to the store
     private void SwitchToLoadedSave()
     {
         Log.LogInfo($"[AP] Save slot changed ({saveSlot} -> {SaveSlot.Current}). "
@@ -220,16 +182,13 @@ internal class ManagedCollection<T> where T : struct, Enum
         ManagedCollectionStore.Owe(collectionKey, saveSlot, revoked);
         revoked.Clear();
 
-        // `granted` survives. It's connection state, and the item replay that would
-        // rebuild it runs only on connect, not on a save load. That's also why the seed's
-        // starting entries aren't re-granted here, because they're still in it.
+        // `granted` survives: it's connection state, and only a connect rebuilds it. That's also
+        // why the seed's starting entries aren't re-granted here.
         saveSlot = SaveSlot.Current;
         revoked.UnionWith(ManagedCollectionStore.Owed<T>(collectionKey, saveSlot, legacyKey));
         RevokeManaged();
     }
 
-    // Both the entries taken at connect and the ones Archipelago granted. Grants must be
-    // included or disconnecting silently takes away everything the multiworld handed over
     private void Restore()
     {
         var owed = new HashSet<T>(revoked);
@@ -244,9 +203,7 @@ internal class ManagedCollection<T> where T : struct, Enum
             return;
         }
 
-        // Either no save is loaded (quit to the menu before disconnecting) or a different one
-        // is. Writing into it would be worse than waiting, because the store keeps the debt and
-        // the next connect on the right save pays it.
+        // Writing into the wrong save is worse than waiting. The store keeps the debt.
         if (!backing.IsAvailable || SaveSlot.Current != saveSlot)
         {
             ManagedCollectionStore.Owe(collectionKey, saveSlot, owed);
@@ -267,9 +224,7 @@ internal class ManagedCollection<T> where T : struct, Enum
         Log.LogInfo($"[AP] Returned {owed.Count} {noun}(s) to the save.");
     }
 
-    // Pays back whatever the loaded save is owed, for the player who crashes and then
-    // uninstalls. Runs from the plugin's poll while disconnected, so it fires only on the
-    // interrupted paths. Static because no session, and so no collection instance, exists then
+    // For the player who crashes and then uninstalls. Static because no session exists then
     internal static void SettleIfOwed(
         string collectionKey,
         IManagedBacking<T> backing,

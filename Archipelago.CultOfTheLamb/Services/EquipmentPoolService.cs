@@ -7,27 +7,14 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Makes the weapon and curse families an Archipelago system. The game may only offer a family
-/// the multiworld has granted, and equipping one for the first time sends a check.
-/// </summary>
-/// <remarks>
-/// Vanilla already treats these as progression. See EquipmentPoolPatch for the
-/// ladder that hands out the Axe, then the Dagger, then the rest on a fixed schedule.
-///
-/// One instance handles weapons or curses, never both. Nothing here touches save data.
-///
-/// No catch-up pass. The check fires on first equip, and the game records which families you
-/// own rather than which you have ever equipped, so there is nothing to re-derive. Players
-/// re-equip every run, so an equip missed while disconnected pays on the next one, and
-/// GrantedNotInPool keeps a granted family offerable so that stays true.
-/// </remarks>
+// The game may only offer a family the multiworld has granted, and the first equip sends a check.
+// There is no catch-up pass, since the game records ownership rather than equips; players re-equip
+// every run, and GrantedNotInPool keeps a granted family offerable.
 internal class EquipmentPoolService : IService
 {
-    // Descending, so the first match wins. Variants sit contiguously above their own base
-    // (Axe is 100, Axe_Legendary 107), so a value's family is the largest base not above it.
-    // The game reads PrimaryEquipmentType off a ScriptableObject (DataManager.cs:2856), which
-    // needs assets loaded and can return null
+    // Variants sit above their own base (Axe 100, Axe_Legendary 107), so a value's family is the
+    // largest base not above it. The game's PrimaryEquipmentType needs assets loaded
+    // (DataManager.cs:2856) and can return null.
     private static readonly EquipmentType[] FamilyBases =
     {
         EquipmentType.Barrier,        // 1100
@@ -38,9 +25,7 @@ internal class EquipmentPoolService : IService
         EquipmentType.EnemyBlast,     // 600
         EquipmentType.Tentacles,      // 500
         EquipmentType.Chain,          // 470
-        // Cut before release. Nothing should ever be a Shield. Listed
-        // anyway, because without it a Shield value falls through to Blunderbuss and would send
-        // that check, where resolving to an unmanaged family sends nothing.
+        // Cut content, listed so a Shield value doesn't fall through to Blunderbuss
         EquipmentType.Shield,         // 460
         EquipmentType.Blunderbuss,    // 450
         EquipmentType.Gauntlet,       // 400
@@ -50,8 +35,7 @@ internal class EquipmentPoolService : IService
         EquipmentType.Sword,          // 0
     };
 
-    // Family -> its Legendary. Woolhaven content, normally earned through the Blacksmith's
-    // Broken Hammer questline. Shield_Legendary is omitted with the rest of Shield
+    // Woolhaven content, normally earned through the Blacksmith's Broken Hammer questline
     private static readonly Dictionary<EquipmentType, EquipmentType> Legendaries = new()
     {
         { EquipmentType.Sword, EquipmentType.Sword_Legendary },
@@ -63,52 +47,39 @@ internal class EquipmentPoolService : IService
         { EquipmentType.Chain, EquipmentType.Chain_Legendary },
     };
 
-    // Our own stream, so rolling a Legendary or a substitute doesn't advance the sequence the
-    // game draws from
+    // Our own stream, so our rolls don't advance the game's sequence
     private static readonly System.Random Rng = new();
 
     private readonly ArchipelagoSession session;
 
-    // Whether this instance is doing weapons or curses
     private readonly bool weapons;
 
-    // Chance a weapon offer is upgraded to its family's Legendary. 0 disables it, and the
-    // server already resolves it to 0 without Woolhaven
+    // The server already resolves this to 0 without Woolhaven
     private readonly float legendaryChance;
 
-    // False when the seed isn't randomizing this pool, which makes every family count as
-    // available. The Legendary option works on its own, without randomize_weapons
+    // The Legendary option works on its own, without randomize_weapons
     private readonly bool randomizing;
 
-    // AP item name -> family, for every family this seed manages
     private readonly Dictionary<string, EquipmentType> itemNameToFamily;
 
-    // Family -> the check that first equipping it sends
     private readonly Dictionary<EquipmentType, long> familyToCheckId;
 
-    // Every family this seed manages, for deciding what to substitute away
     private readonly HashSet<EquipmentType> managed;
 
-    // Families the player may currently be offered
     private readonly HashSet<EquipmentType> granted = new();
 
-    // Checks sent this session. Only stops the resend on every re-equip within a run,
-    // CheckSender already filters what the server has from previous sessions
+    // Only stops a resend on every re-equip; CheckSender filters earlier sessions
     private readonly HashSet<EquipmentType> sent = new();
 
-    // The fallback when a substitution has nothing to work with. Unreachable in practice
-    // (starting counts have range_start = 1), but "no valid answer" downstream is an
-    // IndexOutOfRangeException in GetRandomWeaponInPool
+    // Unreachable in practice, but no answer at all is an IndexOutOfRangeException in
+    // GetRandomWeaponInPool.
     private readonly EquipmentType fallback;
 
-    // Warn once if we ever pick a weapon for a curse, or the reverse. Not on every reroll
     private bool loggedWrongSide;
 
-    // Re-asks in the current frame. See Substitute
     private int lastAskFrame = -1;
     private int asksThisFrame;
 
-    // Where the walk through the candidates starts
     private int rotation;
 
     internal EquipmentPoolService(
@@ -163,8 +134,7 @@ internal class EquipmentPoolService : IService
 
     public void Unregister()
     {
-        // Reference writes, safe from the websocket thread. This is the whole teardown, because
-        // nothing here ever wrote to save data.
+        // Reference writes, safe from the websocket thread. Nothing here wrote to save data.
         if (weapons)
         {
             EquipmentPoolPatch.SubstituteWeapon = null;
@@ -179,8 +149,7 @@ internal class EquipmentPoolService : IService
         }
     }
 
-    // Returns false so the caller can keep looking. Idempotent, because the granted set is
-    // rebuilt from the item history on every connect
+    // Idempotent, because the granted set is rebuilt from the item history on every connect
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemNameToFamily.TryGetValue(itemName, out var family))
@@ -196,12 +165,11 @@ internal class EquipmentPoolService : IService
         return true;
     }
 
-    // The family the game is allowed to hand over, given the one it chose. Runs inside the
-    // game's own selection, so it must never throw and must always answer
+    // Runs inside the game's own selection, so it must never throw and must always answer
     private EquipmentType Substitute(EquipmentType chosen)
     {
-        // The game re-asks in the same frame when it rejects an answer, so Choose needs to know
-        // which attempt this is to give a different one
+        // The game re-asks in the same frame when it rejects an answer, so Choose needs the
+        // attempt number to give a different one.
         var frame = UnityEngine.Time.frameCount;
         if (frame == lastAskFrame)
         {
@@ -215,7 +183,6 @@ internal class EquipmentPoolService : IService
 
         var answer = Choose(chosen, asksThisFrame);
 
-        // Never hand over a weapon as a curse, or the reverse
         if (UsableHere(answer))
         {
             return answer;
@@ -231,7 +198,6 @@ internal class EquipmentPoolService : IService
         return fallback;
     }
 
-    // Whether this type is a weapon on the weapon service, or a curse on the curse service
     private bool UsableHere(EquipmentType type)
     {
         try
@@ -250,9 +216,8 @@ internal class EquipmentPoolService : IService
     {
         var family = FamilyOf(chosen);
 
-        // Before everything else, so it applies to picks that would otherwise pass straight
-        // through. Only for a family the player can already use, so this improves the weapons
-        // you have rather than handing you one you can't otherwise get.
+        // First, so it applies to picks that would pass straight through. Only for a family the
+        // player can already use.
         if (legendaryChance > 0f
             && (!randomizing || granted.Contains(family))
             && Legendaries.TryGetValue(family, out var legendary)
@@ -261,39 +226,31 @@ internal class EquipmentPoolService : IService
             return legendary;
         }
 
-        // Granted, so keep the pick exactly, including its variant. A Bane Axe rides along
-        // with the Axe, since the affixes are the sermon system's to gate, not ours.
+        // Keeps the variant, since affixes are the sermon system's to gate
         if (granted.Contains(family))
         {
             return chosen;
         }
 
-        // Not ours at all, meaning Sword_Ratau, the Teleport and Barrier curses, or any family
-        // when this pool isn't being randomized. Left alone.
+        // Sword_Ratau, Teleport and Barrier, or anything when this pool isn't randomized
         if (!managed.Contains(family))
         {
             return chosen;
         }
 
-        // Prefer a granted family the player doesn't own yet. This preserves the game's own
-        // unlock ceremony. The ladder was already about to hand over a new weapon here, so
-        // redirecting it means the player gets the full first-pickup animation.
-        // First ask only. This always picks the same family, so repeating it on a re-ask makes
-        // the podium's reroll loop give up.
+        // A granted but unowned family keeps the game's first-pickup animation. First ask only,
+        // since it always picks the same family and the podium's reroll loop would give up.
         var unowned = attempt == 0 ? FirstGrantedNotInPool() : EquipmentType.None;
         if (unowned != EquipmentType.None)
         {
             return unowned;
         }
 
-        // Ordinary mid-run variety. Pool entries carry the variants (a Bane Axe rides along
-        // with the Axe), and the granted-but-uncollected families are added as their base type
-        // because they are not in the pool to be drawn from. See GrantedNotInPool.
+        // Uncollected granted families join as their base type, since they aren't in the pool
         var candidates = GrantedInPool();
         candidates.AddRange(GrantedNotInPool());
         if (candidates.Count > 0)
         {
-            // Start at a random candidate, then step on each re-ask so the answers differ
             if (attempt == 0)
             {
                 rotation = Rng.Next(candidates.Count);
@@ -305,7 +262,6 @@ internal class EquipmentPoolService : IService
         return fallback;
     }
 
-    // A granted family the player's pool doesn't contain yet, or None
     private EquipmentType FirstGrantedNotInPool()
     {
         var pool = Pool();
@@ -325,8 +281,7 @@ internal class EquipmentPoolService : IService
         return EquipmentType.None;
     }
 
-    // Everything in the player's real pool whose family has been granted. Skips a weapon sitting
-    // in CursePool, which the game can leave there
+    // Skips a weapon the game can leave sitting in CursePool
     private List<EquipmentType> GrantedInPool()
     {
         var pool = Pool();
@@ -339,14 +294,9 @@ internal class EquipmentPoolService : IService
             .ToList();
     }
 
-    // Granted families the player's pool doesn't contain, as their base type. In practice the
-    // Flail and nothing else: vanilla's ladder seeds every other family into WeaponPool within
-    // a few runs, but only offers the Chain inside Woolhaven (GetRandomWeaponInPool checks
-    // PlayerFarming.Location == Dungeon1_5), which a Bishops-goal seed never reaches.
-    //
-    // Without this the only route to a granted Flail is the FirstGrantedNotInPool branch above,
-    // which needs the game's pick to be an ungranted family. Once everything is granted that
-    // branch can never fire, stranding the Flail's check and any progression behind it
+    // In practice the Flail: vanilla only offers the Chain inside Woolhaven (GetRandomWeaponInPool
+    // checks Dungeon1_5). Otherwise a granted Flail could only come from FirstGrantedNotInPool,
+    // which never fires once everything is granted.
     private List<EquipmentType> GrantedNotInPool()
     {
         var pool = Pool();
@@ -358,8 +308,7 @@ internal class EquipmentPoolService : IService
         return granted.Where(family => !pool.Contains(family)).ToList();
     }
 
-    // How many different offers this pool can make, so PodiumTypeBalancePatch knows whether a
-    // room can hold two of this kind. int.MaxValue when the pool isn't restricted
+    // Lets PodiumTypeBalancePatch know whether a room can hold two of this kind
     internal int DistinctOfferCount()
     {
         if (!randomizing || managed.Count == 0 || Pool() == null)
@@ -374,12 +323,11 @@ internal class EquipmentPoolService : IService
             distinct.Add(family);
         }
 
-        // Never zero. With nothing granted, Choose still answers with the fallback
+        // Choose still answers with the fallback when nothing is granted
         return Math.Max(1, distinct.Count);
     }
 
-    // The game's real pool, read fresh every call because DataManager.Instance changes when a
-    // different save is loaded
+    // Read fresh because DataManager.Instance changes when a different save is loaded
     private List<EquipmentType> Pool()
     {
         var data = DataManager.Instance;
@@ -391,15 +339,12 @@ internal class EquipmentPoolService : IService
         return weapons ? data.WeaponPool : data.CursePool;
     }
 
-    // First equip of a family this session. Sends its check
     private void Equipped(EquipmentType equipped)
     {
         var family = FamilyOf(equipped);
 
-        // Check id first, because a starting family has no location by design, and neither does
-        // None (a cleared spell). Adding those to `sent` would be harmless for de-duplication but
-        // makes DescribeState's "checks sent" count families that never sent anything, which is
-        // exactly the noise that would hide a broken equip path during testing.
+        // Check id first, since starting families and None have no location, and adding them to
+        // `sent` would inflate DescribeState's count.
         if (!familyToCheckId.TryGetValue(family, out var checkId))
         {
             return;
@@ -414,10 +359,9 @@ internal class EquipmentPoolService : IService
         CheckSender.Send(session, checkId);
     }
 
-    // The family a weapon or curse belongs to. See FamilyBases
     internal static EquipmentType FamilyOf(EquipmentType type)
     {
-        // None (9999) and Invalid (99999) sit above every band and belong to no family.
+        // None (9999) and Invalid (99999) sit above every band
         if (type == EquipmentType.None || type == EquipmentType.Invalid
             || type == EquipmentType.TENTACLE_TAROT_REF)
         {
@@ -435,8 +379,7 @@ internal class EquipmentPoolService : IService
         return EquipmentType.None;
     }
 
-    // AP item name -> family, from "weaponItems" and "curseItems". Names this build doesn't
-    // recognize are dropped with a warning
+    // From "weaponItems" and "curseItems"
     internal static Dictionary<string, EquipmentType> ParseFamilies(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -458,7 +401,7 @@ internal class EquipmentPoolService : IService
         return result;
     }
 
-    // Family -> location id, from "weaponLocations"/"curseLocations"
+    // From "weaponLocations"/"curseLocations"
     internal static Dictionary<EquipmentType, long> ParseLocations(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -476,8 +419,7 @@ internal class EquipmentPoolService : IService
                 continue;
             }
 
-            // Skipped rather than thrown. This runs during connect, so an exception costs the
-            // whole session instead of the one check we couldn't read.
+            // Runs during connect, so a throw would cost the whole session
             try
             {
                 result[family] = entry.Value.ToObject<long>();
@@ -492,7 +434,7 @@ internal class EquipmentPoolService : IService
         return result;
     }
 
-    // Families granted at seed start, from "startingWeapons"/"startingCurses"
+    // From "startingWeapons"/"startingCurses"
     internal static HashSet<EquipmentType> ParseStarting(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -519,7 +461,6 @@ internal class EquipmentPoolService : IService
         return SlotData.TryParseEnum(internalName, context, out family);
     }
 
-    // Every family this seed randomizes, so a display can show the unreceived ones too
     internal IReadOnlyCollection<EquipmentType> Managed => managed;
 
     internal bool IsGranted(EquipmentType family) => granted.Contains(family);

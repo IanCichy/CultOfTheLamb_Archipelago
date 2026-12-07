@@ -4,8 +4,8 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// The Shrine opens the tree instead of paying Devotion while a point is held (BuildingShrine.cs:444),
-// but the tutorial needs the first Devotion fill. Until then the Shrine reads the points as 0.
+// The Shrine opens the tree instead of paying Devotion while a point is held
+// (BuildingShrine.cs:444), but the tutorial needs the first fill, so until then it reads 0 points.
 // The calls are swapped rather than the getter patched, because AbilityPoints++ reads the getter.
 [HarmonyPatch]
 internal static class ShrineTutorialPatch

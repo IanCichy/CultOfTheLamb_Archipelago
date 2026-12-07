@@ -9,29 +9,26 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// The dev-only debug keys, built only with AP_DEBUG_KEYS (see the .csproj). Each tests one feature
-// against the real game API (DcplIdx 4b) before it moves into a Service driven by AP items.
+// The dev-only debug keys, built only with AP_DEBUG_KEYS. Each tests one feature against the
+// real game API (DcplIdx 4b) before it moves into a Service driven by AP items.
 internal static partial class DebugActions
 {
-    // Chosen for visibility, since an extra heart container is immediately obvious in the HUD.
     private const UpgradeSystem.Type SampleUpgrade = UpgradeSystem.Type.Combat_ExtraHeart1;
 
     private const TarotCards.Card SampleTarotCard = TarotCards.Card.Sun;
 
     private const PlayerFleeceManager.FleeceType SampleFleece = PlayerFleeceManager.FleeceType.Gold;
 
-    // F6. Grants resource filler items
     internal static void GiveResources()
     {
-        // forceNormalInventory, or Inventory.AddItem puts it in the crusade inventory whenever
-        // BiomeGenerator.Instance exists (Inventory.cs:251)
+        // GiveItem forces the normal inventory, or Inventory.AddItem uses the crusade one
+        // whenever BiomeGenerator.Instance exists (Inventory.cs:251).
         GiveItem(InventoryItem.ITEM_TYPE.LOG, 10);
         GiveItem(InventoryItem.ITEM_TYPE.STONE, 10);
         GiveItem(InventoryItem.ITEM_TYPE.BERRY, 5);
         GiveItem(InventoryItem.ITEM_TYPE.GOLD_NUGGET, 3);
 
-        // The four Woolhaven statue offerings (Interaction_DLCShrine.cs:1127), so the statue can
-        // be reached on a test save without opening every region
+        // The four Woolhaven statue offerings (Interaction_DLCShrine.cs:1127)
         GiveItem(InventoryItem.ITEM_TYPE.MUSHROOM_SMALL, 5);
         GiveItem(InventoryItem.ITEM_TYPE.CRYSTAL, 5);
         GiveItem(InventoryItem.ITEM_TYPE.SPIDER_WEB, 5);
@@ -46,12 +43,11 @@ internal static partial class DebugActions
         Log.LogInfo($"[AP] Debug: gave {quantity}x {type}");
     }
 
-    // F2. Lists the sermon upgrades you own to the log. Doesn't open the real sermon tree, whose
-    // only exit hands out an upgrade the multiworld never sent. SermonTreeViewer is the in-game view.
+    // Doesn't open the real sermon tree, whose only exit hands out an upgrade the multiworld never
+    // sent.
     internal static void ListOwnedSermonUpgrades()
     {
-        // Filter against the game's own sermon tree, not by name prefix. "Relic_Pack_Default"
-        // starts with "Relic" but isn't a sermon upgrade
+        // Not by name prefix: "Relic_Pack_Default" starts with "Relic" but isn't a sermon upgrade.
         var tree = GameManager.GetInstance()?.UpgradePlayerConfiguration?.AllUpgrades;
         if (tree == null)
         {
@@ -89,9 +85,8 @@ internal static partial class DebugActions
             NotificationBase.Flair.None);
     }
 
-    // F3. Fills the sermon bar so the next sermon pays out straight away, instead of grinding one
-    // sermon per in-game day. SermonController pays out if the stored XP already meets the target
-    // (SermonController.cs:82), so the reward still goes through the game's own code
+    // SermonController pays out if the stored XP already meets the target (SermonController.cs:82),
+    // so the reward still goes through the game's own code.
     internal static void FillSermonBar()
     {
         if (DataManager.Instance == null)
@@ -110,11 +105,10 @@ internal static partial class DebugActions
             NotificationBase.Flair.Positive);
     }
 
-    // F7. Grants a sermon or ability upgrade
     internal static void UnlockSampleSermon()
     {
-        // Prefer the visible sample, but a real save probably has it already, and "already
-        // unlocked" doesn't test the grant path. So fall back to anything still locked
+        // A real save probably has the sample already, which doesn't test the grant path, so fall
+        // back to anything still locked.
         var target = SampleUpgrade;
         if (UpgradeSystem.GetUnlocked(target))
         {
@@ -129,8 +123,7 @@ internal static partial class DebugActions
 
         Log.LogInfo($"[AP] Debug: unlocking upgrade {target}");
 
-        // instant is true so the game's own unlock-reveal sequence plays, which is what an AP
-        // item grant should feel like. Returns false if it was already unlocked.
+        // instant: true plays the game's own unlock-reveal sequence.
         var granted = UpgradeSystem.UnlockAbility(target, instant: true);
         Log.LogInfo($"[AP] Debug: UnlockAbility({target}) returned {granted}; "
             + $"GetUnlocked now {UpgradeSystem.GetUnlocked(target)}");
@@ -157,11 +150,9 @@ internal static partial class DebugActions
         return false;
     }
 
-    // F8 unlocks a tarot card
     internal static void UnlockSampleTarot()
     {
-        // Same already-unlocked problem as F7. Fall back to a card the save doesn't have, so
-        // the grant path is what gets exercised.
+        // Same already-unlocked fallback as F7.
         var target = SampleTarotCard;
         var found = DataManager.Instance?.PlayerFoundTrinkets;
         if (found != null && found.Contains(target))
@@ -177,8 +168,6 @@ internal static partial class DebugActions
 
         Log.LogInfo($"[AP] Debug: unlocking tarot card {target}");
 
-        // UnlockTrinket queues the game's own card-unlocked alert as a side effect, so this
-        // should produce visible feedback without us adding any.
         var granted = TarotCards.UnlockTrinket(target);
         Log.LogInfo($"[AP] Debug: UnlockTrinket({target}) returned {granted}; "
             + $"PlayerFoundTrinkets now has {DataManager.Instance?.PlayerFoundTrinkets?.Count ?? 0} card(s)");
@@ -188,8 +177,7 @@ internal static partial class DebugActions
             granted ? NotificationBase.Flair.Positive : NotificationBase.Flair.None);
     }
 
-    // A card the save hasn't found yet, from AllTrinkets minus PlayerFoundTrinkets. Done by hand
-    // rather than with GetUnfoundTrinkets, so its extra filtering can't hide anything
+    // By hand rather than GetUnfoundTrinkets, so its extra filtering can't hide anything.
     private static bool TryFindUnfoundTarot(out TarotCards.Card card)
     {
         var found = DataManager.Instance?.PlayerFoundTrinkets;
@@ -211,7 +199,7 @@ internal static partial class DebugActions
         return false;
     }
 
-    // F10. Unlocks a fleece. There's no UnlockFleece API, the save just holds a List<int> of ids
+    // There's no UnlockFleece API; the save just holds a List<int> of ids.
     internal static void UnlockSampleFleece()
     {
         var dataManager = DataManager.Instance;
@@ -236,7 +224,6 @@ internal static partial class DebugActions
         ApNotification.Show($"Archipelago: unlocked fleece {SampleFleece}", NotificationBase.Flair.Positive);
     }
 
-    // Ctrl+F11. Applies a Death Link as if another player had died.
     internal static void SimulateDeathLink(ArchipelagoClient ap)
     {
         if (ap?.DeathLinkService == null)
@@ -251,13 +238,12 @@ internal static partial class DebugActions
         ap.DeathLinkService.SimulateReceivedDeath();
     }
 
-    // Ctrl+F2. Marks all four Bishops beaten and breaks every Gateway chain, writing the save only.
-    // DoorRoomChainDoor.Start opens the door at 5 chains, so it's open on the next Door Room load.
-    // The Bishop checks aren't sent, since those fire when a heart is taken.
+    // Writes the save only. DoorRoomChainDoor.Start opens the door at 5 chains, so it's open on
+    // the next Door Room load. Bishop checks aren't sent, since those fire when a heart is taken.
     internal static void CompleteBishopsAndOpenGateway(ArchipelagoClient ap)
     {
-        // Only on a confirmed Narinder goal. On a Bishops or Witnesses seed this would win
-        // instantly, since Recheck() counts BossesCompleted, and a disconnected session has no goal.
+        // On a Bishops or Witnesses seed this would win instantly, since Recheck() counts
+        // BossesCompleted.
         if (ap?.GoalService?.Goal == Services.GoalService.GoalEarlyNarinder)
         {
             LiftFollowerGatesOnly();
@@ -300,22 +286,20 @@ internal static partial class DebugActions
             + "Follower door requirements bypassed for this session. "
             + "Return to the Door Room and the final door will be open.");
 
-        // The real kills raise events the services listen to, and a direct write doesn't, so
-        // nudge the goal by hand.
+        // A direct write raises none of the events a real kill does.
         ap?.GoalService?.Recheck();
     }
 
-    // Ctrl+F2 on an early_narinder seed. The point there is testing the early Gateway with
-    // real kills, so the Bishops are left alone and only the Follower door requirements go.
+    // On an early_narinder seed the point is testing the early Gateway with real kills, so the
+    // Bishops are left alone.
     private static void LiftFollowerGatesOnly()
     {
         Patches.FollowerGateBypassPatch.Enabled = true;
         Log.LogInfo("[AP] Debug: early_narinder seed, so no Bishops were faked. Follower door requirements bypassed for this session. The Gateway opens once the seed's required_count of real Bishop kills are in the save and the base reloads.");
     }
 
-    // Ctrl+F9. Everything about the objective guide, then a sweep and rebuild. Each line is read
-    // back from I2, since a missing term and a broken UI both show blank. After a disconnect the
-    // save list counts must all be zero, or a vanilla quest log keeps Archipelago lines.
+    // Each line is read back from I2, since a missing term and a broken UI both show blank. After a
+    // disconnect the save list counts must all be zero, or a vanilla quest log keeps AP lines.
     internal static void DumpQuestGuide(ArchipelagoClient ap)
     {
         Log.LogInfo("[AP] ---- objective guide ----");
@@ -337,8 +321,7 @@ internal static partial class DebugActions
             Log.LogInfo($"[AP] {ap.QuestTrimService.DescribeState()}");
         }
 
-        // ForceRebuild sweeps first, so this is one path either way. The bare sweep matters
-        // too, because it is how you check that a disconnected or never-connected save is clean.
+        // The bare sweep is how you check that a disconnected or never-connected save is clean.
         if (guide != null)
         {
             guide.ForceRebuild();
@@ -351,9 +334,8 @@ internal static partial class DebugActions
         Log.LogInfo("[AP] ---- end objective guide ----");
     }
 
-    // Ctrl+F4. Most of the flags SetTutorialVariables (DataManager.cs:391) sets from
-    // QuickStartActive, set one by one because that method also resets health, game time,
-    // HasBuiltShrine1 and the save id.
+    // Most of the flags SetTutorialVariables (DataManager.cs:391) sets from QuickStartActive, one
+    // by one because that method also resets health, game time, HasBuiltShrine1 and the save id.
     internal static void FinishTutorial()
     {
         var d = DataManager.Instance;
@@ -365,8 +347,8 @@ internal static partial class DebugActions
 
         d.QuickStartActive = true;
 
-        // First, and not optional: both tutorial exit paths are guarded on !ShowLoyaltyBars, so
-        // forcing that without this strands the save with the door re-locking on every load.
+        // First: both tutorial exit paths are guarded on !ShowLoyaltyBars, so forcing that without
+        // this strands the save with the door re-locking on every load.
         d.OnboardingFinished = true;
 
         d.AllowSaving = true;
@@ -396,8 +378,7 @@ internal static partial class DebugActions
         d.CanBuildShrine = true;
         d.FirstDoctrineStone = true;
 
-        // BaseGoopDoor.Start has already run if we're in the base, so the field alone won't
-        // lower a wall that is already up.
+        // BaseGoopDoor.Start has already run in the base, so the field alone won't lower it.
         BaseGoopDoor.UnblockGoopDoor();
 
         Log.LogInfo("[AP] Debug: tutorial flags set to their Quick Start values. Building, faith "
@@ -405,8 +386,7 @@ internal static partial class DebugActions
             + "alone. Re-enter the base if the door is still up.");
     }
 
-    // Sizes of the per-region form and decoration pools. Debug builds only: it runs to
-    // hundreds of lines, too many for a player's bug report.
+    // Debug builds only: it runs to hundreds of lines, too many for a player's bug report.
     private static void DumpCosmeticPools()
     {
         try
@@ -472,7 +452,6 @@ internal static partial class DebugActions
                         eligible++;
                     }
 
-                    // Whether the player actually owns it
                     var held = Safe(() => DataManager.GetFollowerSkinUnlocked(skin).ToString());
 
                     lines.Add($"{(held == "True" ? "[x]" : "[ ]")} {character.Title}|{skin}"

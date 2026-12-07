@@ -6,28 +6,20 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Turns a tarot shop slot into an Archipelago check: which slots the shop puts out, what they
-/// look like, what they say, and what buying one grants. One file because the game splits that
-/// concern across shopKeeperManager, Interaction_BuyItem, UITarotDisplay and TarotCards.
-/// Everything here re-raises as an event or asks through a delegate, so this file knows about
-/// slots and ShopIconService stays the only place that knows about locations.
-/// </summary>
+// Turns a tarot shop slot into an Archipelago check. Everything here re-raises as an event or asks
+// through a delegate, so ShopIconService stays the only place that knows about locations.
 [HarmonyPatch]
 internal static class ShopSlotDisplayPatch
 {
-    // Raised once per shop after its slots have been filled in
     internal static event Action<shopKeeperManager> OnShopInitialized;
 
-    // Raised after a slot rebuilds its prompt. Handlers rewrite it via ReplaceLabel
     internal static event Action<Interaction_BuyItem> OnLabelBuilt;
 
     private static readonly AccessTools.FieldRef<Interaction, string> LabelField =
         AccessTools.FieldRefAccess<Interaction, string>("label");
 
-    // Writes the backing field directly. Interaction.Label's getter calls GetLabel()
-    // (Interaction.cs:136), and handlers only ever run from a GetLabel postfix, so reading the
-    // property from one would recurse.
+    // Interaction.Label's getter calls GetLabel() (Interaction.cs:136), and handlers run from a
+    // GetLabel postfix, so going through the property would recurse.
     internal static void ReplaceLabel(Interaction_BuyItem buyItem, string label)
     {
         if (buyItem == null || string.IsNullOrEmpty(label))
@@ -38,28 +30,24 @@ internal static class ShopSlotDisplayPatch
         LabelField(buyItem) = label;
     }
 
-    // Has this card's slot been spent? Null means it is not an AP location, so the game
-    // answers for itself. Set by ShopIconService while connected, null otherwise, which leaves
-    // this whole file inert.
+    // Returns null when the card is not an AP location. The delegate itself is null while
+    // disconnected, which leaves this whole file inert.
     internal static Func<TarotCards.Card, bool?> SlotIsSpent;
 
-    // Scopes the TrinketUnlocked override below to InitTarotShop, so it cannot leak into the
-    // tarot menu or the collection screen.
-    private static bool initialisingTarotShop;
+    private static bool initializingTarotShop;
 
-    // The only initialiser a tarot shop runs: shopKeeperManager.Start branches on TarotCardShop.
+    // The only initializer a tarot shop runs: shopKeeperManager.Start branches on TarotCardShop.
     [HarmonyPatch(typeof(shopKeeperManager), "InitTarotShop")]
     [HarmonyPrefix]
     private static void InitTarotShop_Prefix()
     {
-        initialisingTarotShop = true;
+        initializingTarotShop = true;
     }
 
     [HarmonyPatch(typeof(shopKeeperManager), "InitTarotShop")]
     [HarmonyPostfix]
     private static void InitTarotShop_Postfix(shopKeeperManager __instance)
     {
-        // A subscriber failing must not abandon the shop the game just finished building.
         try
         {
             OnShopInitialized?.Invoke(__instance);
@@ -70,24 +58,23 @@ internal static class ShopSlotDisplayPatch
         }
     }
 
-    // A finalizer, not a postfix, because it also runs when InitTarotShop throws. One escaped
-    // exception would otherwise leave TrinketUnlocked overridden for the rest of the session.
+    // A finalizer, so one exception in InitTarotShop can't leave TrinketUnlocked overridden for
+    // the rest of the session.
     [HarmonyPatch(typeof(shopKeeperManager), "InitTarotShop")]
     [HarmonyFinalizer]
     private static void InitTarotShop_Finalizer()
     {
-        initialisingTarotShop = false;
+        initializingTarotShop = false;
     }
 
-    // InitTarotShop shows a slot only if you don't own the card (shopKeeperManager.cs:362).
-    // Once slots are checks that breaks both ways: a card arriving from the multiworld hides the
-    // slot and strands its check, and a slot you already bought comes back. Answering from check
-    // state instead fixes both and leaves price, stock and the sold out sign alone.
+    // InitTarotShop shows a slot only if you don't own the card (shopKeeperManager.cs:362), so a
+    // card from the multiworld would hide its slot and a bought slot would come back. Answering
+    // from check state leaves price, stock and the sold out sign alone.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.TrinketUnlocked))]
     [HarmonyPrefix]
     private static bool TrinketUnlocked_Prefix(TarotCards.Card card, ref bool __result)
     {
-        if (!initialisingTarotShop || SlotIsSpent == null)
+        if (!initializingTarotShop || SlotIsSpent == null)
         {
             return true;
         }
@@ -99,8 +86,7 @@ internal static class ShopSlotDisplayPatch
         }
         catch (Exception e)
         {
-            // Falls back to the game's own answer. A wrong-looking slot beats throwing out
-            // of InitTarotShop and leaving the shop empty.
+            // A wrong-looking slot beats throwing out of InitTarotShop and leaving the shop empty.
             Log.LogWarning($"[AP] Couldn't read the check state for tarot slot {card}, so the "
                 + $"shop decides for itself: {e}");
             return true;
@@ -119,8 +105,6 @@ internal static class ShopSlotDisplayPatch
     [HarmonyPostfix]
     private static void GetLabel_Postfix(Interaction_BuyItem __instance)
     {
-        // Mid-build of the prompt the player is about to read, so a throw would cost the
-        // whole prompt rather than just the AP wording.
         try
         {
             OnLabelBuilt?.Invoke(__instance);
@@ -131,8 +115,6 @@ internal static class ShopSlotDisplayPatch
         }
     }
 
-    // Raised once the floating card panel fills in. Handlers rewrite it through
-    // SetTarotDisplayText.
     internal static event Action<UITarotDisplay, TarotCards.Card> OnTarotDisplayBuilt;
 
     private static readonly AccessTools.FieldRef<UITarotDisplay, TarotCards.Card> DisplayCardField =
@@ -144,15 +126,13 @@ internal static class ShopSlotDisplayPatch
     private static readonly AccessTools.FieldRef<UITarotDisplay, TMP_Text> DisplayDescriptionField =
         AccessTools.FieldRefAccess<UITarotDisplay, TMP_Text>("descriptionText");
 
-    // LocalizeText rather than Play: Play calls it, and it is also subscribed to
-    // OnLocalizeEvent, so this catches the language-change refill too. Needs no scoping because
-    // TarotCardDisplay is the only thing that spawns a UITarotDisplay.
+    // LocalizeText rather than Play, because it also runs on a language change. Needs no scoping
+    // because TarotCardDisplay is the only thing that spawns a UITarotDisplay.
     [HarmonyPatch(typeof(UITarotDisplay), "LocalizeText")]
     [HarmonyPostfix]
     private static void LocalizeText_Postfix(UITarotDisplay __instance)
     {
-        // The field refs resolve by name, so a drifted game build lands here. A wrong-looking
-        // panel beats one that throws every time it opens.
+        // The field refs resolve by name, so a drifted game build lands here.
         try
         {
             OnTarotDisplayBuilt?.Invoke(__instance, DisplayCardField(__instance));
@@ -163,7 +143,7 @@ internal static class ShopSlotDisplayPatch
         }
     }
 
-    // Overwrites the floating panel's three lines. Null leaves a line as it was
+    // Null leaves a line as it was
     internal static void SetTarotDisplayText(
         UITarotDisplay display, string title, string lore, string description)
     {
@@ -191,24 +171,21 @@ internal static class ShopSlotDisplayPatch
         }
     }
 
-    // Cards whose next unlock belongs to the multiworld, with the time each entry goes stale.
+    // Card to the time its entry goes stale
     private static readonly Dictionary<TarotCards.Card, float> suppressedUnlocks = new();
 
-    // Spans the purchase sequence, which runs about 1.5 seconds from the buy to the unlock
-    // (Interaction_BuyItem.cs:346 through UITarotCardsMenuController.cs:52). Deliberately far
-    // longer than measured, since the cost of overshooting is only a stale entry.
+    // The purchase runs about 1.5 seconds from buy to unlock (Interaction_BuyItem.cs:346 through
+    // UITarotCardsMenuController.cs:52). Overshooting only costs a stale entry.
     private const float SuppressionWindowSeconds = 15f;
 
-    // Marks the next unlock of this card as already paid for. An AP slot is a location, not a
-    // purchase, so without this one action pays out twice.
+    // An AP slot is a location, not a purchase, so without this one buy pays out twice.
     internal static void SuppressNextUnlock(TarotCards.Card card)
     {
         suppressedUnlocks[card] = Time.unscaledTime + SuppressionWindowSeconds;
     }
 
-    // Whether this unlock was an already-accounted shop purchase, clearing the mark as it
-    // answers. A stale entry reads as no suppression, so the failure lands on a card counted as
-    // earned normally rather than one silently swallowed.
+    // A stale entry reads as no suppression, so a failure counts a card as earned rather than
+    // silently swallowing it.
     internal static bool ConsumeSuppressedUnlock(TarotCards.Card card)
     {
         if (!suppressedUnlocks.TryGetValue(card, out var expiresAt))

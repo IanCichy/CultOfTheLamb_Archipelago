@@ -1,16 +1,14 @@
-"""Follower forms and decorations as checks and items.
-
-The game drops a random unowned form or decoration from the region's pool, so each region gets
-numbered checks ("Darkwood - Follower Form 3" at three owned). The items are Twitch, event and
-crossover cosmetics; paid packs, the plush bonus and the pre-order form are never items.
-"""
+"""Follower forms and decorations as checks and items. The game drops a random unowned form or
+decoration from the region's pool, so each region gets numbered checks ("Darkwood - Follower Form
+3" at three owned). The items are Twitch, event and crossover cosmetics; paid packs, the plush
+bonus and the pre-order form are never items."""
 
 from typing import Dict, List, NamedTuple, Tuple
 
-# Region -> how many of its forms a player can earn. From the client's F9 pool dump: the
-# WorshipperData entries with that DropLocation that aren't bosses, blacklisted, hidden or
-# invariant. That is the game's random-drop filter (DataManager.GetRandomLockedSkin) less hidden
-# forms, which only drop once already held.
+# Region -> how many of its forms a player can earn, from the client's F9 pool dump: WorshipperData
+# entries with that DropLocation that aren't bosses, blacklisted, hidden or invariant. That is the
+# game's random-drop filter (DataManager.GetRandomLockedSkin) less hidden forms, which only drop
+# once already held.
 FORM_CHECKS: Dict[str, int] = {
     "Darkwood": 7,
     "Anura": 7,
@@ -20,8 +18,7 @@ FORM_CHECKS: Dict[str, int] = {
 
 # Region -> how many of its decoration set a player can earn, from the same dump. Each region's
 # chests and shops draw from one DataManager.DecorationType (GetDecorationListFromLocation), less
-# the game's decoration blacklist. None of these is gated by a tech, so no item can count toward
-# them.
+# the game's blacklist. None is gated by a tech, so no item can count toward them.
 DECORATION_CHECKS: Dict[str, int] = {
     "Darkwood": 7,
     "Anura": 5,
@@ -91,8 +88,8 @@ class CosmeticItem(NamedTuple):
 
 
 # Twitch drops and the support-streamer form (DataManager.ActivateTwitchDrop*,
-# ActivateSupportStreamer), then the event and promo forms (SpecialEventSkins). All free, and
-# none can be earned once its drop or event is over.
+# ActivateSupportStreamer), then the event and promo forms (SpecialEventSkins). All free, and none
+# can be earned once its drop or event is over.
 FORM_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Twitch Mouse", "TwitchMouse"),
     CosmeticItem("Twitch Cat", "TwitchCat"),
@@ -116,9 +113,9 @@ FORM_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Volvy", "Volvy"),
 ]
 
-# Twitch drops, then the event and crossover sets (DecorationType.Special_Events and the
-# Christmas set). The Cultist, Heretic, Sinful and Pilgrim structures and DECORATION_PLUSH are
-# paid and left out, and so are the seven Don't Starve pieces Webber's grave unlocks.
+# Twitch drops, then the event and crossover sets (DecorationType.Special_Events and the Christmas
+# set). The paid Cultist, Heretic, Sinful and Pilgrim structures and DECORATION_PLUSH are left
+# out, and so are the seven Don't Starve pieces Webber's grave unlocks.
 DECORATION_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Twitch Crown Flag", "DECORATION_TWITCH_FLAG_CROWN"),
     CosmeticItem("Twitch Mushroom Bag", "DECORATION_TWITCH_MUSHROOM_BAG"),

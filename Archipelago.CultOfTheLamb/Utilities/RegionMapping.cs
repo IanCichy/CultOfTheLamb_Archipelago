@@ -2,17 +2,10 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Ties region names to the game's own FollowerLocation enum values.
-/// </summary>
-/// <remarks>
-/// The region names match worlds/cult_of_the_lamb's REGION_NAMES and the slot data "regionOrder"
-/// strings. The FollowerLocation values are each region's home-base door and Bishop-kill
-/// completion slot.
-///
-/// See DcplIdx 3 for how these were confirmed: each Enemy*Boss class's own
-/// BossesCompleted.Contains(FollowerLocation.Dungeon1_N) check.
-/// </remarks>
+// Ties region names to the game's own FollowerLocation values. The names match
+// worlds/cult_of_the_lamb's REGION_NAMES and the slot data "regionOrder" strings, and each
+// FollowerLocation is that region's home-base door and Bishop-kill completion slot. See
+// DcplIdx 3: each Enemy*Boss class has its own BossesCompleted.Contains(Dungeon1_N) check.
 internal static class RegionMapping
 {
     // Region name -> its dungeon. Game knowledge, so it isn't sent in slot data
@@ -24,10 +17,7 @@ internal static class RegionMapping
         { "Silk Cradle", FollowerLocation.Dungeon1_4 },
     };
 
-    // Bishop kill slot to AP location id, filled from slot data at connect.
-    //
-    // Coming from slot data means reordering locations.py can't repoint the four checks the goal
-    // depends on. Empty until Populate runs, and every reader is on a connected path
+    // Filled from slot data at connect, so reordering locations.py can't repoint these checks
     internal static Dictionary<FollowerLocation, long> BishopLocationToCheckId { get; private set; }
         = new();
 

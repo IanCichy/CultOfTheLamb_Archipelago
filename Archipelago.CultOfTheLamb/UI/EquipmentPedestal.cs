@@ -4,54 +4,37 @@ using UnityEngine.AddressableAssets;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-/// <summary>
-/// A plinth in the base showing one weapon or curse family, lit when Archipelago has granted it
-/// </summary>
-/// <remarks>
-/// Weapons and curses are the only randomized system with no screen in the game (see
-/// EquipmentDisplayService), so this display is built from scratch.
-///
-/// The art is the game's own crusade podium, loaded through Addressables, since it isn't in
-/// Resources.
-///
-/// Visual only. Nothing is written to the save.
-/// </remarks>
+// Weapons and curses have no screen in the game, so this display is built from the crusade
+// podium, loaded through Addressables since it isn't in Resources. Nothing is written to the save.
 internal static class EquipmentPedestal
 {
-    // The crusade weapon podium. Two keys point at it, short one first, since a path key is the
-    // more likely to be renamed by a game update
+    // Short key first, since a path key is more likely to be renamed by a game update.
     private static readonly string[] PodiumKeys =
     {
         "WeaponPodium",
         "Assets/Prefabs/Weapon Selection Podium.prefab",
     };
 
-    // The game's own "you don't have this" treatment. See Interaction_SelectWeapon
+    // The game's own "you don't have this" treatment (Interaction_SelectWeapon).
     private static readonly Color NotReceivedTint = new(0f, 0f, 0f, 0.75f);
 
-    // The loaded podium. Its Addressables handle is not retained or released: one
-    // prefab held by a static for the process is cheaper than reloading per base entry
+    // The handle is never released: one static prefab beats reloading per base entry.
     private static GameObject prefab;
 
-    // Set once both keys have failed, so the load is attempted exactly once
     private static bool prefabUnavailable;
 
     private static readonly List<GameObject> spawned = new();
 
-    // Which podium is showing which family, so a later grant can find and light it
     private static readonly Dictionary<EquipmentType, GameObject> byFamily = new();
 
-    // Parent for freshly cloned podiums, kept inactive so their Awake never runs. The podium
-    // carries Interaction_WeaponSelectionPodium, which reaches into
-    // BiomeGenerator.Instance.CurrentRoom and destroys itself off the dungeon floor number, so
-    // in the base it would throw or delete the display. Cloning under an inactive parent lets
-    // us strip those components first
+    // Inactive so clones' Awake never runs. Interaction_WeaponSelectionPodium reads
+    // BiomeGenerator.Instance.CurrentRoom and destroys itself off the floor number, so it has to be
+    // stripped first.
     private static GameObject staging;
 
     internal static int Count => spawned.Count;
 
-    // Blocking rather than a coroutine, because this runs from a debug key and from a
-    // scene-load poll, neither of which can hand back a yield
+    // Blocking, because the debug key and the scene-load poll can't hand back a yield.
     private static bool EnsurePrefab()
     {
         if (prefab != null)
@@ -59,9 +42,7 @@ internal static class EquipmentPedestal
             return true;
         }
 
-        // Failure is cached as well as success. Spawn calls this once per pedestal, and Tick
-        // rebuilds the row on every base entry, so without this a renamed key would mean a dozen
-        // blocking loads and two dozen warnings, every time, for the whole session.
+        // Failure is cached too, or a renamed key would mean a dozen blocking loads per base entry.
         if (prefabUnavailable)
         {
             return false;
@@ -124,8 +105,6 @@ internal static class EquipmentPedestal
         return plinth;
     }
 
-    // Re-lights a placed podium for a family that arrives mid-session, rather than
-    // tearing the row down and rebuilding it
     internal static void SetReceived(EquipmentType family, bool received)
     {
         if (!byFamily.TryGetValue(family, out var plinth) || plinth == null)
@@ -137,18 +116,11 @@ internal static class EquipmentPedestal
         ConfigureIcon(plinth, family, received);
     }
 
-    // Uses the podium's own lit and unlit art for received and not received
-    //
-    // The prefab has both states as separate child groups. Must run before Strip, since these
-    // references live on the component Strip removes.
-    //
-    // Lighting stays off. It's a big glow meant for a dark dungeon, and in the base it lights up a
-    // huge patch of ground
+    // Must run before Strip, since these references live on the component Strip removes.
     private static void ApplyLitState(GameObject plinth, bool received)
     {
-        // By child name rather than through Interaction_WeaponSelectionPodium's fields, because
-        // Strip destroys that component, so this has to keep working after the podium is already
-        // placed and a family arrives mid-session.
+        // By child name, because Strip destroys Interaction_WeaponSelectionPodium and this still
+        // runs for a family arriving mid-session.
         foreach (var child in plinth.GetComponentsInChildren<Transform>(includeInactive: true))
         {
             switch (child.name)
@@ -161,8 +133,7 @@ internal static class EquipmentPedestal
                     child.gameObject.SetActive(!received);
                     break;
 
-                // A large radial glow sized for a dark dungeon room. In the daylit base it washes
-                // several metres of ground and a row of them merges into one blob.
+                // Sized for a dark dungeon; in the daylit base a row of them merges into one blob.
                 case "Lighting":
                     child.gameObject.SetActive(false);
                     break;
@@ -170,8 +141,7 @@ internal static class EquipmentPedestal
         }
     }
 
-    // Removes everything that would make the clone behave like a real podium. It must not offer
-    // a weapon, react to the player, or delete itself
+    // The clone must not offer a weapon, react to the player, or delete itself.
     private static void Strip(GameObject plinth)
     {
         foreach (var interaction in plinth.GetComponentsInChildren<Interaction>(includeInactive: true))
@@ -191,11 +161,7 @@ internal static class EquipmentPedestal
         }
     }
 
-    // Points the podium's own floating icon at this family, and sets the lock to match.
-    //
-    // This drives the prefab's own children instead of adding a sprite. The podium already has an
-    // InventoryItemIcon (authored as Icon_Weapon_Sword) drawn above the plinth, so an extra
-    // renderer would just sit hidden behind it
+    // Drives the prefab's own InventoryItemIcon, since an extra renderer would sit hidden behind it.
     private static void ConfigureIcon(GameObject plinth, EquipmentType family, bool received)
     {
         Sprite sprite = null;
@@ -203,11 +169,8 @@ internal static class EquipmentPedestal
         {
             var data = EquipmentManager.GetEquipmentData(family);
 
-            // WorldSprite is what the game itself puts here, and
-            // Interaction_WeaponSelectionPodium's GetIcon() returns exactly this. The prefab
-            // ships a UI-style placeholder
-            // (Icon_Weapon_Sword) that gets overwritten at runtime, so matching the placeholder
-            // rather than the runtime value gives art that doesn't match the weapon shop.
+            // WorldSprite is what Interaction_WeaponSelectionPodium.GetIcon() returns at runtime.
+            // The prefab's Icon_Weapon_Sword placeholder wouldn't match the weapon shop.
             sprite = data?.WorldSprite ?? data?.UISprite;
         }
         catch (System.Exception e)
@@ -232,8 +195,7 @@ internal static class EquipmentPedestal
                     renderer.gameObject.SetActive(!received);
                     break;
 
-                // The shop's "better/worse than what you're holding" arrow. There's nothing to
-                // compare against on a display stand.
+                // The shop's better/worse arrow has nothing to compare against here.
                 case "WeaponCompare":
                     renderer.gameObject.SetActive(false);
                     break;
@@ -241,7 +203,6 @@ internal static class EquipmentPedestal
         }
     }
 
-    // Removes every pedestal. Nothing persists, so this is the whole teardown
     internal static void Clear()
     {
         foreach (var plinth in spawned)

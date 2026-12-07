@@ -5,9 +5,9 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Form and decoration checks, and the cosmetic items. The game drops a random locked one from the
-// region's pool, so checks are counts ("Darkwood - Follower Form 3" at three owned), read from the
-// save so offline unlocks count. The items are in no region pool, so they never count toward a check.
+// The game drops a random locked cosmetic from the region's pool, so checks are counts ("Darkwood -
+// Follower Form 3" at three owned), read from the save so offline unlocks count. Cosmetic items are
+// in no region pool, so they never count toward a check.
 internal class CosmeticCheckService : IService
 {
     private readonly ArchipelagoSession session;
@@ -17,11 +17,9 @@ internal class CosmeticCheckService : IService
     private readonly Dictionary<string, string> formItems;
     private readonly Dictionary<string, string> decorationItems;
 
-    // Ids already sent this session, so a steady poll stays quiet
     private readonly HashSet<long> sent = new HashSet<long>();
 
-    // The pools only change when something unlocks, and a full count walks every character, so
-    // once a second is plenty
+    // A full count walks every character, so once a second is plenty
     private float nextPoll;
     private bool loggedCountFailure;
 
@@ -89,7 +87,6 @@ internal class CosmeticCheckService : IService
         }
         catch (Exception e)
         {
-            // Retried every second, so logged once or it would bury the rest of the log
             if (!loggedCountFailure)
             {
                 loggedCountFailure = true;
@@ -98,7 +95,6 @@ internal class CosmeticCheckService : IService
         }
     }
 
-    // Idempotent, so it runs on replays too: granting something already held does nothing.
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null)
@@ -125,7 +121,6 @@ internal class CosmeticCheckService : IService
     {
         for (var i = 0; i < count && i < ids.Count; i++)
         {
-            // Already recorded, from an earlier session: nothing to send, so nothing to log
             if (!sent.Add(ids[i]) || session.Locations.AllLocationsChecked.Contains(ids[i]))
             {
                 continue;
@@ -136,8 +131,7 @@ internal class CosmeticCheckService : IService
         }
     }
 
-    // The same filter the game's random drop uses, less hidden forms, which is how the apworld
-    // counted the pools
+    // The game's random drop filter minus hidden forms, matching how the apworld counts the pools
     private static int CountForms(WorshipperData.DropLocation pool)
     {
         var characters = WorshipperData.Instance?.Characters;
@@ -230,8 +224,8 @@ internal class CosmeticCheckService : IService
         Log.LogInfo($"[AP] Decoration '{structure}' unlocked.");
     }
 
-    // Slot data parsing. A key that names a pool this game build doesn't have is skipped and
-    // logged, so a renamed enum costs that block rather than the connection.
+    // A pool this game build doesn't have is skipped, so a renamed enum costs that block rather
+    // than the connection.
     internal static Dictionary<TEnum, List<long>> ParsePools<TEnum>(
         IReadOnlyDictionary<string, object> slotData, string key) where TEnum : struct
     {

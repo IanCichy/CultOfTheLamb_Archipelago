@@ -6,9 +6,8 @@ using TMPro;
 namespace Archipelago.CultOfTheLamb.Patches;
 
 // Lets the player close the sermon tree when SermonTreeViewer opened it, or on an AP save with
-// nothing left to buy. The game blocks cancel here because its normal uses hand out a reward.
-// Matching our exact menu object rather than a flag means a flag left on by an error can't
-// reopen that hole.
+// nothing left to buy. The game blocks cancel because its normal uses hand out a reward. Matching
+// our exact menu object means a flag stuck on by an error can't reopen that hole.
 [HarmonyPatch(typeof(UIUpgradePlayerTreeMenuController))]
 internal static class SermonTreeViewerPatch
 {
@@ -21,8 +20,8 @@ internal static class SermonTreeViewerPatch
             return true;
         }
 
-        // The same guards the base class uses. Canceling mid-fade would call Hide before the show
-        // coroutine finishes and leave the menu up with navigation still locked.
+        // The base class's guards. Canceling mid-fade would call Hide before the show coroutine
+        // ends and leave navigation locked.
         if (__instance.IsShowing || __instance.IsHiding)
         {
             return false;
@@ -42,9 +41,8 @@ internal static class SermonTreeViewerPatch
         return false;
     }
 
-    // A real sermon reward on an AP save whose tree has no node left to buy. Items can own every
-    // upgrade early, and a sermon given while disconnected still opens the vanilla menu, which has
-    // no other exit. Closing it with no pick still counts the level, so its check sends on reconnect.
+    // Items can own every upgrade early, and a sermon given while disconnected still opens the
+    // vanilla menu, which has no other exit. Closing it with no pick still counts the level.
     private static bool NothingToBuy(UIUpgradePlayerTreeMenuController menu)
     {
         try
@@ -74,19 +72,13 @@ internal static class SermonTreeViewerPatch
     private static readonly AccessTools.FieldRef<UpgradeTreeNodeInfoCard, TextMeshProUGUI> CardName =
         AccessTools.FieldRefAccess<UpgradeTreeNodeInfoCard, TextMeshProUGUI>("_nodeNameText");
 
-    // Adds the upgrade's description under its name on the selected node
-    //
-    // The info card is the label you actually see. UpgradeTreeNode has its own _title, but that
-    // isn't what's drawn here.
-    //
-    // A postfix, because Configure rewrites the text on every selection. The game normally shows
-    // the description in the hold-to-confirm popup, which a read-only viewer never opens
+    // A postfix, because Configure rewrites the info card on every selection. The game shows the
+    // description in the hold-to-confirm popup, which a read-only viewer never opens.
     [HarmonyPatch(typeof(UpgradeTreeNodeInfoCard), nameof(UpgradeTreeNodeInfoCard.Configure))]
     [HarmonyPostfix]
     private static void InfoCard_Configure_Postfix(UpgradeTreeNodeInfoCard __instance, UpgradeTreeNode node)
     {
-        // Only our viewer's card. The same component serves the Divine Inspiration and Woolhaven
-        // trees, which are the game's own and should read as the game wrote them.
+        // Only our viewer's card. The Divine Inspiration and Woolhaven trees should read as vanilla.
         if (SermonTreeViewer.Viewer == null || node == null)
         {
             return;
@@ -119,7 +111,7 @@ internal static class SermonTreeViewerPatch
             return;
         }
 
-        // The card is authored for a single short name, so a description needs somewhere to go.
+        // The card is authored for one short name, so the description needs room.
         label.enableWordWrapping = true;
         label.overflowMode = TextOverflowModes.Overflow;
 

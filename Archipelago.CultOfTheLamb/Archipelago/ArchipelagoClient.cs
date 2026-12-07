@@ -26,14 +26,10 @@ public partial class ArchipelagoClient : IDisposable
     public string LastPassword { get; private set; }
     public bool IsConnected => session != null && session.Socket.Connected;
 
-    // ----------------------------------- services -----------------------------------
-
-    // Core services that are always on
     internal GoalService GoalService { get; private set; }
     internal LocationCheckService LocationCheckService { get; private set; }
     internal RegionUnlockService RegionUnlockService { get; private set; }
 
-    // Progression services for core game loops
     internal DivineInspirationService DivineInspirationService { get; private set; }
     internal CosmeticUnlockService CosmeticUnlockService { get; private set; }
     internal CosmeticCheckService CosmeticCheckService { get; private set; }
@@ -43,13 +39,10 @@ public partial class ArchipelagoClient : IDisposable
     internal TarotShopService TarotShopService { get; private set; }
     internal TarotService TarotService { get; private set; }
 
-    // Weapon and Curse services (randomize_weapons / randomize_curses) are independent
-    // options and can be on alone, together, or off
     internal EquipmentPoolService WeaponPoolService { get; private set; }
     internal EquipmentPoolService CursePoolService { get; private set; }
     internal EquipmentDisplayService EquipmentDisplayService { get; private set; }
 
-    // Misc game services for small things
     internal BroomService BroomService { get; private set; }
     internal SnailShrineService SnailShrineService { get; private set; }
 
@@ -57,17 +50,15 @@ public partial class ArchipelagoClient : IDisposable
     internal Services.DeathLinkService DeathLinkService { get; private set; }
     internal ShopIconService ShopIconService { get; private set; }
 
-    // Quest Services:
-    // The in game Archipelago checklist. Guidance only, sends no checks
+    // The in-game Archipelago checklist. Guidance only, sends no checks.
     internal QuestGuideService QuestGuideService { get; private set; }
-    // Takes most of the games own follower quests out of rotation
+    // Takes most of the game's own follower quests out of rotation
     internal QuestTrimService QuestTrimService { get; private set; }
 
     public ArchipelagoItemLogicController ItemLogic { get; private set; }
 
-    // What the multiworld put at each location. Shared by the shop panels and the sent check popups
+    // What the multiworld put at each location, shared by the shop panels and sent-check popups
     internal ScoutCache Scouts { get; private set; }
 
-    // The seed's pacing caps. Always registers, see EconomyService
     internal EconomyService EconomyService { get; private set; }
 }

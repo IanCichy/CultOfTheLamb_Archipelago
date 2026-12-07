@@ -1,13 +1,8 @@
 namespace Archipelago.CultOfTheLamb.Console;
 
-/// <summary>
-/// Event surface for the connect, disconnect and reconnect actions, regardless of what triggers
-/// them.
-/// </summary>
-/// <remarks>
-/// A trigger can be the in-game button or a debug keybind. Separate from ArchipelagoClient so the
-/// trigger source can change without touching connection logic.
-/// </remarks>
+// Event surface for the connect, disconnect and reconnect actions, whatever triggers them (the
+// in-game button or a debug keybind). Separate from ArchipelagoClient so the trigger source can
+// change without touching connection logic.
 public static class ArchipelagoConsoleCommand
 {
     public delegate void ArchipelagoCommandCalled(string url, int port, string slot, string password);

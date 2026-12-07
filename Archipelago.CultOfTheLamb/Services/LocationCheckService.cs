@@ -4,21 +4,12 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Sends AP location checks for every defeated boss.
-/// </summary>
-/// <remarks>
-/// There are two independent sources, because the game tracks the two boss classes in two
-/// unrelated ways. See DcplIdx 3 and 3a.
-///
-///  1. Bishops arrive on InteractionMonsterHeartPatch.OnBossDefeated, keyed by FollowerLocation.
-///  2. Minibosses and Witnesses arrive on DataManagerKilledBossPatch.OnBossKillRecorded, keyed by
-///     the game's internal boss-name string.
-///
-/// Both events fire only at the moment of the kill, so Register also re-derives from the save's
-/// own kill records (SendChecksForRecordedKills), which is how a boss killed while disconnected
-/// still pays out on the next connect.
-/// </remarks>
+// Sends AP location checks for every defeated boss. Two independent sources, because the game
+// tracks the two boss classes in unrelated ways (DcplIdx 3 and 3a): Bishops arrive on
+// InteractionMonsterHeartPatch.OnBossDefeated keyed by FollowerLocation, minibosses and Witnesses
+// on DataManagerKilledBossPatch.OnBossKillRecorded keyed by the game's internal boss-name string.
+// Both fire only at the moment of the kill, so Register also re-derives from the save's own kill
+// records, which is how a boss killed while disconnected still pays out on the next connect.
 internal class LocationCheckService : IService
 {
     private readonly ArchipelagoSession session;
@@ -36,9 +27,6 @@ internal class LocationCheckService : IService
         SendChecksForRecordedKills();
     }
 
-    // Pays for every boss the save already records as dead. The events above fire only at the
-    // moment of the kill, so without this a boss killed while disconnected is lost for good.
-    //
     // GoalService reads the same two save fields to decide whether the goal is met, so skipping
     // this lets the server record a satisfied goal for checks that were never sent.
     private void SendChecksForRecordedKills()
@@ -51,7 +39,6 @@ internal class LocationCheckService : IService
 
         var pending = new List<long>();
 
-        // Bishops, keyed by FollowerLocation. That is the same type the mapping uses.
         if (data.BossesCompleted != null)
         {
             foreach (var location in data.BossesCompleted)
@@ -63,7 +50,6 @@ internal class LocationCheckService : IService
             }
         }
 
-        // Minibosses and Witnesses, keyed by the game's internal boss-name string.
         if (data.KilledBosses != null)
         {
             foreach (var bossKey in data.KilledBosses)
@@ -100,8 +86,7 @@ internal class LocationCheckService : IService
     {
         if (!RegionMapping.BishopLocationToCheckId.TryGetValue(location, out var checkId))
         {
-            // Not one of the 4 base Bishops. That covers Woolhaven's Wolf and Yngya, and any
-            // location we don't have a check for yet. Nothing to send.
+            // Not one of the 4 base Bishops: Woolhaven's Wolf, Yngya, or anything without a check
             return;
         }
 
@@ -113,8 +98,7 @@ internal class LocationCheckService : IService
     {
         if (BossKeyMapping.IsPostGameVariant(bossKey))
         {
-            // Post game Purged fights re-record the same boss with a _P2 suffix. locations.py
-            // has no entries for them yet, so log and skip.
+            // Post-game Purged fights re-record the boss with a _P2 suffix, unknown to locations.py
             Log.LogInfo($"[AP] Post-game variant \"{bossKey}\" has no AP location yet - skipping.");
             return;
         }

@@ -1,23 +1,13 @@
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// The tarot collection, as a <see cref="ManagedCollection{T}"/> backing.
-/// </summary>
-/// <remarks>
-/// DataManager.Instance.PlayerFoundTrinkets is read through the property on every call, never
-/// captured. The instance is replaced across save loads, and a stale reference would have the
-/// sweep tidying a collection nothing reads any more.
-///
-/// Stateless, so the plugin can build one while disconnected for
-/// <see cref="ManagedCollection{T}.SettleIfOwed"/>.
-/// </remarks>
+// PlayerFoundTrinkets is read on every call, never captured, because DataManager is replaced
+// across save loads. Stateless, so the plugin can build one while disconnected for SettleIfOwed.
 internal class TarotCollectionBacking : IManagedBacking<TarotCards.Card>
 {
-    // Namespaces this collection's rows in the store
     internal const string Key = "tarot";
 
-    // What tarot wrote before the store was generalized, a bare "saveN" with no collection
-    // prefix. Kept so a player who updates mid-session is still handed their cards back
+    // Tarot rows can also sit under a bare "saveN" key with no collection prefix, and are still
+    // read so those players get their cards back.
     internal const string LegacyKey = "save";
 
     internal const string Noun = "tarot card";

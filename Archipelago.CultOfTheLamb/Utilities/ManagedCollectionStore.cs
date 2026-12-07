@@ -5,20 +5,11 @@ using BepInEx;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Remembers what Archipelago took out of a save and hasn't given back yet
-/// </summary>
-/// <remarks>
-/// Memory alone isn't enough. The game autosaves constantly, so the save on disk is missing those
-/// entries all session, and a crash would lose them for good.
-///
-/// Keyed by collection and save slot only. Owing a save its cards back holds no matter which seed
-/// or AP slot you're on.
-///
-/// A separate file rather than the game save, since the save format can't take new fields.
-/// Entries are stored by name, so a game update that reorders the enum can't hand back the wrong
-/// cards.
-/// </remarks>
+// Remembers what Archipelago took out of a save and hasn't given back yet. Memory alone isn't
+// enough, because the game autosaves constantly and a crash would lose those entries for good.
+// Keyed by collection and save slot only, since owing a save its cards back holds whatever seed
+// you're on. A separate file, not the game save, which can't take new fields. Entries are stored
+// by name, so a game update that reorders the enum can't hand back the wrong cards.
 internal static class ManagedCollectionStore
 {
     private static string StorePath =>
@@ -26,7 +17,6 @@ internal static class ManagedCollectionStore
 
     private static string KeyFor(string collection, int saveSlot) => $"{collection}.save{saveSlot}";
 
-    // Records what this save is owed from one collection, replacing its previous entry
     internal static void Owe<T>(string collection, int saveSlot, IEnumerable<T> values)
         where T : struct, Enum
     {
@@ -39,12 +29,9 @@ internal static class ManagedCollectionStore
         Write(KeyFor(collection, saveSlot), string.Join(",", names.ToArray()));
     }
 
-    // What this save is still owed from an earlier session. Names this game version doesn't know
-    // are skipped with a warning, since losing one card beats failing to return the rest.
-    //
-    // legacyKey is the old key tarot used before this store was shared. Without it, a player who
-    // updated mid-session would be owed cards under a key nothing reads. Safe to remove once no
-    // such file can exist
+    // Names this game version doesn't know are skipped with a warning, since losing one card beats
+    // failing to return the rest. legacyKey is the old key tarot used before this store was shared:
+    // without it a player who updated mid-session would be owed cards under a key nothing reads.
     internal static List<T> Owed<T>(string collection, int saveSlot, string legacyKey = null)
         where T : struct, Enum
     {
@@ -82,7 +69,6 @@ internal static class ManagedCollectionStore
         return result;
     }
 
-    // Called once the entries are back in the save
     internal static void Settle(string collection, int saveSlot, string legacyKey = null)
     {
         Write(KeyFor(collection, saveSlot), null);

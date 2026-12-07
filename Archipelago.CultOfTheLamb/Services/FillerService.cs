@@ -2,12 +2,10 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Applies filler and trap items. Every filler name in items.py needs an entry here, matched by
-// name.
+// Every filler name in items.py needs an entry here, matched by name.
 internal static class FillerService
 {
-    // Quantities are arbitrary, but they should be enough to make the item feel like a reward.
-    // 9999 stack cap for items (Inventory.cs:266)
+    // Big enough to feel like a reward, under the 9999 stack cap (Inventory.cs:266).
     private static readonly Dictionary<string, (InventoryItem.ITEM_TYPE Type, int Quantity)[]> Bundles = new()
     {
         ["Darkwood Bundle"] = new[]
@@ -59,18 +57,15 @@ internal static class FillerService
         }
     };
 
-    // Faith removed by a Dissent Trap
     private const float DissentTrapFaith = -5f;
 
-    // Levels granted per Follower Level Up item
     private const int FollowerLevelsPerItem = 3;
 
     // A Follower's sermon points are Mathf.Clamp(XPLevel, 1, 10), so levels past 10 do nothing
     private const int MaxUsefulFollowerLevel = 10;
 
-    // What a bundle hands out, in the game's own resource names, e.g. "+25 Logs, +25 Stone".
-    // Null for anything that isn't a fixed bundle. Read from the same table TryApplyItem grants
-    // from, so the popup can't promise something different.
+    // Read from the same table TryApplyItem grants from, so the popup can't promise something
+    // different. Null for anything that isn't a fixed bundle.
     internal static string Describe(string itemName)
     {
         if (itemName == null || !Bundles.TryGetValue(itemName, out var bundle))
@@ -88,7 +83,6 @@ internal static class FillerService
         return string.Join(", ", parts);
     }
 
-    // Returns false if the name isn't a filler or trap item, so the caller can keep looking
     internal static bool TryApplyItem(string itemName)
     {
         if (itemName == null)
@@ -126,9 +120,8 @@ internal static class FillerService
         }
     }
 
-    // Levels the highest Follower still under the cap, re-picking after each level so it spreads
-    // across the flock once the best one tops out. Higher levels mean faster sermons
-    // (FollowerInfo.cs:653)
+    // Re-picks the highest Follower under the cap after each level, so it spreads across the
+    // flock once the best one tops out. Higher levels mean faster sermons (FollowerInfo.cs:653).
     private static void ApplyFollowerLevelUp()
     {
         var followers = DataManager.Instance?.Followers;
@@ -176,7 +169,6 @@ internal static class FillerService
 
         Log.LogInfo($"[AP] Filler 'Follower Level Up': {string.Join(", ", leveled)}.");
 
-        // Names a Follower, since "Aya reached level 5" reads better than a count.
         ApNotification.Show(
             leveled.Count == 1
                 ? $"{last.Name} reached level {last.XPLevel}"
@@ -184,12 +176,11 @@ internal static class FillerService
             NotificationBase.Flair.Positive);
     }
 
-    // Drains cult faith. GetFaith is where every faith change goes, and it clamps and notifies
-    // itself (CultFaithManager.cs:224)
+    // GetFaith clamps and notifies by itself (CultFaithManager.cs:224).
     private static void ApplyDissentTrap()
     {
-        // Before a save loads, DataManager is a throwaway the load replaces, so the faith would go
-        // nowhere. A warning, because the trap is dropped for good: filler doesn't replay.
+        // Before a save loads, DataManager is a throwaway the load replaces. A warning, because
+        // filler doesn't replay, so the trap is dropped for good.
         if (!SaveAndLoad.Loaded)
         {
             Log.LogWarning("[AP] Trap 'Dissent Trap': no save loaded, so it was dropped.");

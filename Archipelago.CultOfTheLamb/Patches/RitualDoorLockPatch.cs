@@ -3,15 +3,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Stops the tutorial from locking the base door behind a ritual the player cannot perform yet.
-///
-/// While the BonesAndRitual objective group exists, Onboarding tops the player up to the
-/// Bonfire's bone cost and then locks the door with "Perform any Ritual"
-/// (Onboarding.cs:102-130). That assumes holding the bones means owning the Bonfire, which is
-/// true in vanilla but not here: a Ritual Bundle can arrive from the multiworld first, while the
-/// player still has to leave the base to find the first Commandment Stone.
-/// </summary>
+// Onboarding tops the player up to the Bonfire's bone cost, then locks the base door with
+// "Perform any Ritual" (Onboarding.cs:102-130). Here the bones can arrive before the Bonfire, while
+// the player still has to leave the base to find the first Commandment Stone.
 [HarmonyPatch(typeof(BaseGoopDoor), nameof(BaseGoopDoor.BlockGoopDoor))]
 internal static class RitualDoorLockPatch
 {
@@ -19,20 +13,17 @@ internal static class RitualDoorLockPatch
 
     private static bool logged;
 
-    // A proxy for "a ritual can be done now", reading these two unlocks directly. The game's own
-    // SermonsAndRituals.CheckUnlocked cannot answer this: it reads UnlockedSermonsAndRituals,
-    // whose enum has no fire-pit or brainwashing member.
+    // SermonsAndRituals.CheckUnlocked can't answer this: its enum has no fire-pit or
+    // brainwashing member.
     private static bool CanPerformARitual =>
         CanAfford(UpgradeSystem.Type.Ritual_FirePit)
         || CanAfford(UpgradeSystem.Type.Ritual_Brainwashing);
 
-    // Affordable too, because the lock is saved. One set while the player held the bones would
-    // otherwise stand after they spent them, and nothing in the base refills them.
+    // Affordable too, because the lock is saved and nothing in the base refills spent bones.
     private static bool CanAfford(UpgradeSystem.Type ritual) =>
         UpgradeSystem.GetUnlocked(ritual) && UpgradeSystem.UserCanAffordUpgrade(ritual);
 
-    // True on a throw locks the door as vanilla would, which is the lock this patch avoids. Still
-    // better than throwing out of BlockGoopDoor and breaking every caller, including load.
+    // Locking as vanilla would on a throw beats breaking every BlockGoopDoor caller, load included.
     [HarmonyPrefix]
     private static bool Prefix(string loc)
     {
@@ -75,7 +66,7 @@ internal static class RitualDoorLockPatch
                 + "ritual is unlocked. This is logged once per session.");
         }
 
-        // The lock is saved, so a save that already stuck needs it cleared as well
+        // A save that already stuck needs the saved lock cleared.
         if (data.BaseGoopDoorLocked)
         {
             data.BaseGoopDoorLoc = "";

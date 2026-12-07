@@ -21,8 +21,8 @@ internal static class MenuDisconnectPatch
                 return;
             }
 
-            // A warning belongs to the save just left. Left up, its Connect anyway would run at the
-            // menu, past the panel's loaded-save check.
+            // Left up, the warning's Connect anyway would run at the menu, past the panel's
+            // loaded-save check.
             client.DismissSaveWarning();
 
             // A retry loop too, or it reconnects at the menu or inside the next save loaded.
@@ -34,8 +34,6 @@ internal static class MenuDisconnectPatch
             Log.LogInfo("[AP] Back at the main menu, so the session is being closed. Reconnect "
                 + "after loading a save.");
 
-            // Through the console command's event rather than the client directly, which is the
-            // same path the pause-menu button takes.
             ArchipelagoConsoleCommand.Disconnect();
         }
         catch (Exception e)

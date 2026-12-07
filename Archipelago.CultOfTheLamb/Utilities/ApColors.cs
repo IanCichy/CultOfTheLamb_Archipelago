@@ -3,15 +3,12 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-// The mod's notification colors, as Color32 for the glow tint and as hex for color tags in
-// message text, kept together so the two can't drift apart. The glow and the text color are
-// set separately, so one popup can show both an item's type and a player's name.
+// Color32 for the glow tint and hex for text tags, kept together so they can't drift. Glow and
+// text are set separately, so one popup can show an item's type and a player's name.
 internal static class ApColors
 {
-    // Named by what each color means, not by the color, so a tweak never leaves a constant
-    // called Yellow that holds pink. Hues sit next to the game's own teal and red, lightened so
-    // item names read on the dark banner. Each hex string colors text and its Color32 the glow,
-    // so the two must change together.
+    // Named by meaning, not hue, so a tweak never leaves Yellow holding pink. Lightened from the
+    // game's teal and red so item names read on the dark banner.
 
     // Traps, and bad news like a Death Link
     internal const string TrapHex = "#ec4a35";
@@ -19,16 +16,13 @@ internal static class ApColors
     // Other players' names, info and warnings, catch-up batches
     internal const string InfoHex = "#ea4cc6";
 
-    // Useful items
     internal const string UsefulHex = "#38b4e6";
 
     // Checks you send. No item type uses it, so a send never looks like a receive
     internal const string SentHex = "#2fdcb3";
 
-    // Progression items
     internal const string ProgressionHex = "#bf4ae6";
 
-    // Filler items
     internal const string FillerHex = "#e9bd3a";
 
     internal static readonly Color32 Trap = new(0xEC, 0x4A, 0x35, 0xFF);
@@ -46,9 +40,7 @@ internal static class ApColors
         Filler,
     }
 
-    // What kind of item this is, from the server's own flags, so a player can tell a Bishop's
-    // Domain from a bundle at a glance. A trap can be flagged progression too, and the trap is the
-    // thing worth warning about, so it wins.
+    // A trap can be flagged progression too, and the trap is worth warning about, so it wins.
     private static ItemKind KindOf(ItemFlags flags)
     {
         if (flags.HasFlag(ItemFlags.Trap))
@@ -85,17 +77,12 @@ internal static class ApColors
         _ => FillerHex,
     };
 
-    // Wraps text in a TMP color tag.
     internal static string Tint(string text, string hex) =>
         $"<color={hex}>{Sanitize(text)}</color>";
 
-    // Player, item and location names all come from the multiworld and are arbitrary text. TMP
-    // starts reading a tag at '<' wherever it appears, so a name containing "</color>" would
-    // close our tag early and leak its formatting into the rest of the popup. Anything that
-    // leaves the '<' in place still opens a tag, a zero width space in front of it included,
-    // so the character itself has to go. '[' is inert to TMP, keeps the name the same length,
-    // and is ASCII, which matters because every other string this mod shows is ASCII too and
-    // a character the game's font has no glyph for would render as a box.
+    // Multiworld names are arbitrary text, and TMP opens a tag at any '<', so "</color>" in a name
+    // would close ours early. '[' is inert to TMP, keeps the length, and is ASCII, which the
+    // game's font always has a glyph for.
     internal static string Sanitize(string text) =>
         string.IsNullOrEmpty(text) || text.IndexOf('<') < 0 ? text : text.Replace('<', '[');
 }

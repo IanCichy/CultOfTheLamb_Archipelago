@@ -3,19 +3,14 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Debug only. Opens the crusade and ritual doors without their Follower requirement.
-/// </summary>
-/// <remarks>
-/// The real fix is a planned remove_follower_gates option. This is just so Narinder can be
-/// reached without a full playthrough. Off until Ctrl+F2 turns it on, and then on until restart.
-/// </remarks>
+// Debug only. Opens the crusade and ritual doors without their Follower requirement, so Narinder
+// can be reached without a full playthrough. The real fix is a planned remove_follower_gates
+// option. Off until Ctrl+F2 turns it on, and then on until restart.
 internal static class FollowerGateBypassPatch
 {
     internal static bool Enabled;
 }
 
-/// <summary>The crusade region doors.</summary>
 [HarmonyPatch(typeof(Interaction_BaseDungeonDoor), nameof(Interaction_BaseDungeonDoor.GetFollowerCount))]
 internal static class DungeonDoorFollowerGatePatch
 {
@@ -28,13 +23,9 @@ internal static class DungeonDoorFollowerGatePatch
     }
 }
 
-/// <summary>
-/// The Narinder ritual pool, which is a different class with its own 20-Follower requirement.
-/// </summary>
-/// <remarks>
-/// Zeroes TargetFollowerCount as well as setting EnoughFollowers, because GetLabel recomputes the
-/// flag from the field and would otherwise still render "1 / 20" in red. Both are private.
-/// </remarks>
+// The Narinder ritual pool is a different class with its own 20-Follower requirement. Zeroes
+// TargetFollowerCount as well as setting EnoughFollowers, because GetLabel recomputes the flag
+// from the field and would otherwise still render "1 / 20" in red. Both are private.
 [HarmonyPatch(typeof(Interaction_DeathCatRitual))]
 internal static class DeathCatRitualFollowerGatePatch
 {

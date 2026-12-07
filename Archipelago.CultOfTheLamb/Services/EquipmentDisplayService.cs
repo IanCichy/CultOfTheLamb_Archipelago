@@ -5,19 +5,11 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// The base displays. A row of podiums per equipment pool showing which families Archipelago has
-/// granted, and the collection book between them.
-/// </summary>
-/// <remarks>
-/// The only randomized system with no native screen anywhere in the game. The weapon and curse
-/// wheels are in-run only and read the transient pool, and there is no PlayerFoundWeapons to
-/// mirror how PlayerFoundTrinkets backs the tarot collection, so there is nothing to unhide.
-///
-/// Nothing is written to save data: no StructureBrain, no StructureManager entry. The podiums
-/// are respawned per scene load and destroyed on disconnect, so a save that stops using this
-/// mod is unchanged.
-/// </remarks>
+// A row of podiums per equipment pool showing which families Archipelago has granted, plus the
+// collection book. The only randomized system with no native screen anywhere in the game: the
+// weapon and curse wheels are in-run only and read the transient pool, and there is no
+// PlayerFoundWeapons to mirror how PlayerFoundTrinkets backs the tarot collection. Nothing is
+// written to save data, so a save that stops using this mod is unchanged.
 internal class EquipmentDisplayService : IService
 {
     private readonly EquipmentPoolService weapons;
@@ -27,10 +19,8 @@ internal class EquipmentDisplayService : IService
     private readonly ConfigEntry<bool> bookEnabled;
     private readonly ConfigEntry<float> spacing;
 
-    // Three independent anchors, not one origin the rest are measured from. Chained, the curse
-    // row and the book moved whenever the weapon row changed length: two units for a Woolhaven
-    // seventh weapon, twenty-three with weapons not randomized at all, so the same base laid
-    // itself out differently per seed
+    // Three independent anchors, not one origin the rest are measured from. Chained, the curse row
+    // and the book moved whenever the weapon row changed length, differing per seed
     private readonly ConfigEntry<float> weaponX;
     private readonly ConfigEntry<float> weaponY;
     private readonly ConfigEntry<float> curseX;
@@ -38,15 +28,12 @@ internal class EquipmentDisplayService : IService
     private readonly ConfigEntry<float> bookX;
     private readonly ConfigEntry<float> bookY;
 
-    // The one curse family with no default variant. All three arrive with the Curses_Teleport
-    // sermon upgrade, which is Woolhaven-only, so they reach the player as a sermon item rather
-    // than a curse-pool item. Leaving them off the row would hide a family they can earn
+    // The Teleport curses arrive with the Woolhaven-only Curses_Teleport sermon upgrade rather than
+    // through the curse pool, so leaving them off the row would hide a family they can earn
     private readonly bool showTeleport;
 
-    // Last known state of the Teleport podium, which isn't in either pool
     private bool teleportShown;
 
-    // What each podium is showing, so a re-tint only happens when something changed
     private readonly Dictionary<EquipmentType, bool> shown = new();
 
     private bool placed;
@@ -83,7 +70,6 @@ internal class EquipmentDisplayService : IService
         this.showTeleport = showTeleport;
     }
 
-    // Whether the Teleport curse family has been earned, via its sermon upgrade
     private static bool TeleportReceived() =>
         UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Curses_Teleport);
 
@@ -99,12 +85,11 @@ internal class EquipmentDisplayService : IService
         placed = false;
     }
 
-    // Polled rather than driven by a scene-load event. The base is rebuilt on every load and
-    // this re-places itself afterwards without needing to know which path rebuilt it
+    // Polled rather than driven by a scene-load event, so it re-places itself without needing to
+    // know which path rebuilt the base
     internal void Tick()
     {
-        // Either display alone is reason enough to run. The book is useful in a seed that
-        // randomizes no equipment at all, so it isn't gated on the podiums being on.
+        // Either display alone is reason to run. The book is useful with no equipment randomized.
         if (!enabled.Value && !bookEnabled.Value)
         {
             if (placed)
@@ -117,8 +102,7 @@ internal class EquipmentDisplayService : IService
 
         if (!InBase())
         {
-            // The podiums belong to the base scene and are gone with it, so drop our references
-            // and the next visit rebuilds rather than re-tinting destroyed objects.
+            // The podiums go with the base scene. Drop references rather than re-tint dead ones.
             if (placed)
             {
                 Unregister();
@@ -134,10 +118,8 @@ internal class EquipmentDisplayService : IService
             return;
         }
 
-        // A toggle flipped since we placed. Tearing down here rather than letting Refresh() run is
-        // what makes turning one display off remove it. The early-out above only fires
-        // when both are off, so without this, unticking the podiums while the book is on left
-        // them standing with no way to place them again.
+        // A toggle flipped since we placed. The early-out above only fires when both are off, so
+        // without this, unticking the podiums while the book is on left them standing.
         if (placed && (pedestalsPlaced != enabled.Value || bookPlaced != bookEnabled.Value))
         {
             Unregister();
@@ -164,8 +146,7 @@ internal class EquipmentDisplayService : IService
         return location == FollowerLocation.Base || location == FollowerLocation.Church;
     }
 
-    // Weapon row, curse row, book, each at its own anchor. Only a pool the seed randomizes is
-    // placed, since an empty one would be a line of locked podiums for something never in play
+    // Only a pool the seed randomizes is placed, an empty one would be locked podiums for nothing
     private void Place()
     {
         var curseOrigin = new Vector3(curseX.Value, curseY.Value, 0f);
@@ -181,8 +162,6 @@ internal class EquipmentDisplayService : IService
         // podium. This service always registers, since the book needs it even with no pools.
         if (enabled.Value && showTeleport && (weapons != null || curses != null))
         {
-            // On the end of the curse row rather than in its own cluster. It is a curse family,
-            // it just doesn't arrive through the curse pool.
             teleportShown = TeleportReceived();
             EquipmentPedestal.Spawn(
                 EquipmentType.Teleport,
@@ -199,8 +178,6 @@ internal class EquipmentDisplayService : IService
             + $"{CollectionBook.Count} book(s).");
     }
 
-    // Stands the book at its own anchor, defaulting to the gap between the two rows. Its own
-    // coordinates keep it present when no equipment is randomized at all
     private void PlaceBook()
     {
         if (!bookEnabled.Value)
@@ -216,7 +193,6 @@ internal class EquipmentDisplayService : IService
         }
     }
 
-    // Returns how many podiums it placed, so the caller knows where the next group starts
     private int PlaceGroup(EquipmentPoolService pool, Vector3 origin)
     {
         if (pool == null)
@@ -244,14 +220,11 @@ internal class EquipmentDisplayService : IService
         return index;
     }
 
-    // Re-lights a podium when its family arrives mid-session. Only touches ones whose state
-    // changed
     private void Refresh()
     {
         RefreshPool(weapons);
         RefreshPool(curses);
 
-        // Teleport is in neither pool, so it needs its own comparison.
         if (showTeleport)
         {
             var received = TeleportReceived();

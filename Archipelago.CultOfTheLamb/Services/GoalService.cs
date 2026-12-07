@@ -15,7 +15,6 @@ internal class GoalService : IService
     internal const int GoalNarinder = 2;
     internal const int GoalEarlyNarinder = 3;
 
-    // Whether this goal is won by killing Narinder rather than by a count
     internal static bool EndsOnNarinder(int goal) =>
         goal == GoalNarinder || goal == GoalEarlyNarinder;
 
@@ -41,8 +40,7 @@ internal class GoalService : IService
         {
             GatewayGoalPatch.RequiredBishops = requiredCount;
         }
-        // Re-check immediately. The player may already satisfy the goal from a previous
-        // session before this connect.
+        // The goal may already be met from a previous session.
         CheckGoal();
     }
 
@@ -64,8 +62,8 @@ internal class GoalService : IService
         CheckGoal();
     }
 
-    // Sends on the event itself rather than reading DeathCatBeaten. That flag is set before our
-    // postfix runs, yet in testing it still read false here, and the cause isn't known.
+    // Sends on the event rather than reading DeathCatBeaten, which is set before our postfix runs
+    // yet reads false here for an unknown reason.
     private void HandleNarinderDefeated()
     {
         if (EndsOnNarinder(goal))
@@ -78,22 +76,18 @@ internal class GoalService : IService
         CheckGoal();
     }
 
-    // Once a second from ArchipelagoPlugin. A backstop for any goal whose event was missed, and
-    // quiet, since the progress line would otherwise fill the log.
-    // Not guarded on which save is loaded: SaveAndLoad.Loaded is never set back to false, so a
-    // guard latches onto a stale slot and silently disables the backstop.
+    // A backstop for any goal whose event was missed. Not guarded on which save is loaded:
+    // SaveAndLoad.Loaded is never reset to false, so a guard would latch onto a stale slot.
     internal void Tick()
     {
         CheckGoal(log: false);
     }
 
-    // For debug keys that write save state directly, which raises none of the events above
     internal void Recheck()
     {
         CheckGoal();
     }
 
-    // This seed's goal, so a debug key can refuse to run on the wrong one
     internal int Goal => goal;
 
     private void CheckGoal(bool log = true)
@@ -105,8 +99,7 @@ internal class GoalService : IService
 
         var defeated = GoalProgress.CountForGoal(goal);
 
-        // Narinder is a single encounter, so he has his own target and the seed's Required
-        // Count doesn't apply.
+        // Narinder is a single encounter, so the seed's Required Count doesn't apply.
         var fixedTarget = GoalProgress.FixedTargetForGoal(goal);
         var target = fixedTarget > 0 ? fixedTarget : requiredCount;
 
@@ -121,8 +114,6 @@ internal class GoalService : IService
         }
     }
 
-    // Where the goal stands, for the log. Narinder goals report him by state, since he is one
-    // encounter, and Early Narinder also says how close the Gateway is
     private string ProgressLine(int defeated, int target)
     {
         if (EndsOnNarinder(goal))

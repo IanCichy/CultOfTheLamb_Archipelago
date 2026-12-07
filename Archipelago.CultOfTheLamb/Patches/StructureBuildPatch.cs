@@ -3,23 +3,11 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-/// <summary>
-/// Reports every finished building.
-///
-/// The game's own OnBuildComplete is a parameterless Action, so it says something finished but
-/// not what. Build() is patched instead because it knows the structure type.
-///
-/// Simple buildings and multi-stage projects use two separate classes, Structures_BuildSite and
-/// Structures_BuildSiteProject. Patching only the first would leave every multi-stage building
-/// silent.
-///
-/// Decorations are not filtered here. BuildingService only reports structures named in the
-/// buildingLocations map the seed sends it, drawn from the apworld's 25 buildings, and filtering
-/// in two places is two places to get it wrong.
-/// </summary>
+// The game's OnBuildComplete is a parameterless Action, so Build() is patched to learn the type.
+// Simple and multi-stage buildings use separate classes, so both are patched. Decorations are
+// filtered by BuildingService's buildingLocations map, not here.
 internal static class StructureBuildPatch
 {
-    // Set by BuildingService while connected. Null leaves the game untouched
     internal static Action<StructureBrain.TYPES> Built;
 
     [HarmonyPatch(typeof(Structures_BuildSite), nameof(Structures_BuildSite.Build))]
@@ -42,8 +30,7 @@ internal static class StructureBuildPatch
         }
     }
 
-    // Guarded here rather than in each postfix, since both call sites want the same thing: a
-    // failed send shouldn't leave a building half finished in the player's base.
+    // A failed send shouldn't leave a building half finished in the player's base.
     private static void Report(StructuresData data)
     {
         if (data == null)
@@ -61,25 +48,12 @@ internal static class StructureBuildPatch
         }
     }
 
-    // Ceiling for BuildDurationGameMinutes. 0 leaves it alone
+    // 0 leaves it alone
     internal static int BuildTimeCap;
 
-    /// <summary>
-    /// Caps how much build progress a structure needs.
-    ///
-    /// Despite the name, BuildDurationGameMinutes returns a progress total, not a duration.
-    /// Interaction_PlayerBuild adds a flat 5 per hammer swing, while FollowerTask_Build adds
-    /// elapsed game time scaled by the Follower's ProductivityMultiplier, which is where the
-    /// misleading name comes from.
-    ///
-    /// The method ends in two defaults, 120 for AESTHETIC types and 300 for everything else not
-    /// named in its switch. Only 4 of the apworld's buildings have an explicit value (Temple 120,
-    /// Sleeping Bag, Body Pit and Farm Plot 30); the other 21 take the 300 default.
-    ///
-    /// So capping at 30, which is six hammer swings, flattens most building checks rather than a
-    /// rare deep tier. Pure quality of life, and it matters more here than in vanilla because
-    /// building is now a check.
-    /// </summary>
+    // BuildDurationGameMinutes is a progress total, not a duration: a hammer swing adds a flat 5.
+    // Only 4 of the apworld's buildings have an explicit value and the other 21 take the 300
+    // default, so a cap of 30 (six swings) flattens most building checks.
     [HarmonyPatch(typeof(StructuresData), nameof(StructuresData.BuildDurationGameMinutes))]
     internal static class BuildDuration
     {

@@ -4,16 +4,8 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb;
 
-/// <summary>
-/// Reads values out of the slot data the server sends at connect
-/// </summary>
-/// <remarks>
-/// Newtonsoft is the client library's serializer, so nested values arrive as JObject and JArray,
-/// and every scalar arrives boxed.
-///
-/// Bad entries are skipped, not thrown. This all runs during connect, where an exception costs the
-/// whole session instead of one value.
-/// </remarks>
+// Newtonsoft delivers nested values as JObject and JArray, and every scalar boxed. Bad entries are
+// skipped, not thrown, since an exception during connect costs the whole session.
 internal static class SlotData
 {
     internal static bool GetBool(IReadOnlyDictionary<string, object> slotData, string key) =>
@@ -28,7 +20,6 @@ internal static class SlotData
     internal static string GetString(IReadOnlyDictionary<string, object> slotData, string key) =>
         slotData.TryGetValue(key, out var value) ? value?.ToString() : null;
 
-    // The values of a name -> location-id mapping, ignoring the names
     internal static List<long> ParseIdValues(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -54,7 +45,6 @@ internal static class SlotData
         return result;
     }
 
-    // A name -> name mapping, e.g. an item to the region it opens. Empty when the key is missing
     internal static Dictionary<string, string> ParseNameMap(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -66,7 +56,6 @@ internal static class SlotData
         return mapping.ToObject<Dictionary<string, string>>();
     }
 
-    // A plain list of names. Empty when the key is missing
     internal static List<string> ParseNames(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -78,7 +67,6 @@ internal static class SlotData
         return names.ToObject<List<string>>();
     }
 
-    // A name -> list-of-names mapping, e.g. an item to the upgrades it grants
     internal static Dictionary<string, List<string>> ParseNameLists(
         IReadOnlyDictionary<string, object> slotData, string key)
     {
@@ -100,9 +88,7 @@ internal static class SlotData
         return result;
     }
 
-    // A name to location id mapping, keeping the names. ParseIdValues throws the keys away, but
-    // several blocks need them to tell which thing an id belongs to. optional is for a key that
-    // older seeds don't have, so its absence isn't worth a warning
+    // optional is for a key older seeds don't have, so its absence isn't worth a warning.
     internal static Dictionary<string, long> ParseIdMap(
         IReadOnlyDictionary<string, object> slotData, string key, bool optional = false)
     {
@@ -134,13 +120,8 @@ internal static class SlotData
         return result;
     }
 
-    /// <summary>
-    /// Resolves an enum member the server named, or warns and returns false.
-    ///
-    /// A name this build of the game doesn't have means the mod and the game disagree. Most
-    /// likely a seed generated against a newer apworld than the installed client. Losing one
-    /// upgrade beats losing the session.
-    /// </summary>
+    // A name this build of the game doesn't have most likely means a seed from a newer apworld.
+    // Warns and returns false, since losing one upgrade beats losing the session.
     internal static bool TryParseEnum<T>(string name, string owner, out T value) where T : struct
     {
         value = default;

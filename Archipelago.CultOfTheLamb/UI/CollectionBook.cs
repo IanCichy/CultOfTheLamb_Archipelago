@@ -7,42 +7,28 @@ using UnityEngine.SceneManagement;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-/// <summary>
-/// The relic and tarot lectern, copied out of the game and stood in the base
-/// </summary>
-/// <remarks>
-/// The game never spawns one. Each lectern is placed by hand in a room prefab, so there's no spawn
-/// path to reuse. Interaction has dozens of fields, so copying a real one beats building one.
-///
-/// Unlike the crusade podium, the prefab is kept whole. The relic book never reads the current
-/// room, never destroys itself, and doesn't write to the save.
-///
-/// The tarot page already shows your Archipelago cards, since TarotVisibility lends them to the
-/// menu this opens.
-/// </remarks>
+// The relic and tarot lectern, copied out of the game and stood in the base. The game never spawns
+// one: each lectern is placed by hand in a room prefab, and Interaction has dozens of fields, so
+// copying a real one beats building one. Unlike the crusade podium the prefab is kept whole, since
+// the relic book never reads the current room, never destroys itself, and never writes to the save.
 internal static class CollectionBook
 {
-    // The room we pull a lectern from when none is already loaded. Verified in play, and the
-    // only key here. An unverified key reads as researched when it isn't, which is
-    // how "WeaponPodium" ended up throwing on every launch
+    // Verified in play, and the only key here. An unverified key reads as researched when it isn't,
+    // which is how "WeaponPodium" ended up throwing on every launch
     private const string SourceRoomKey = "Assets/_Rooms/Marketplace Relics.prefab";
 
-    // Our inactive copy, taken once and kept for the process
     private static GameObject template;
 
-    // Set once the room load has run, so that blocking load happens at most once
     private static bool roomTried;
 
-    // How many ticks between memory scans while we still have no template
     private const int ScanEveryTicks = 5;
 
     private static int sinceLastScan;
 
     private static readonly List<GameObject> spawned = new();
 
-    // Inactive parent that the template and every clone are built under. Instantiate wakes a
-    // clone immediately unless it lands inactive, and parenting into an inactive object is what
-    // makes it land that way. Each book is named and positioned before anything on it runs
+    // Instantiate wakes a clone immediately unless it lands inactive, and parenting into an
+    // inactive object is what makes it land that way
     private static GameObject staging;
 
     internal static int Count => spawned.Count;
@@ -59,10 +45,8 @@ internal static class CollectionBook
         book.name = "AP Collection Book";
         book.transform.SetParent(null, worldPositionStays: false);
 
-        // Unparenting from a DontDestroyOnLoad object leaves the clone in the DontDestroyOnLoad
-        // scene, where it would outlive the base and stay registered as a live Interaction while
-        // the player is somewhere else. Moving it to the active scene lets the scene unload take
-        // it, rather than leaning on the tick to notice.
+        // Unparenting from a DontDestroyOnLoad object leaves the clone in that scene, where it
+        // outlives the base as a live Interaction. The active scene's unload takes it instead.
         SceneManager.MoveGameObjectToScene(book, SceneManager.GetActiveScene());
 
         book.transform.position = position;
@@ -85,11 +69,8 @@ internal static class CollectionBook
         spawned.Clear();
     }
 
-    // Takes a copy of any lectern currently in memory. A no-op once we have one.
-    //
     // FindObjectsOfTypeAll, not FindObjectOfType: the latter sees only active objects in loaded
-    // scenes and the base has no lectern. This one also sees inactive objects and prefabs
-    // already in memory, so it finds a book by type rather than by hardcoded room keys
+    // scenes and the base has no lectern. This one also sees inactive objects and loaded prefabs.
     internal static bool TryAdoptFromScene()
     {
         if (template != null)
@@ -97,10 +78,8 @@ internal static class CollectionBook
             return true;
         }
 
-        // Throttled, because the caller ticks at 1 Hz and this walks every loaded object. It
-        // can't stop altogether, because once the room harvest has failed there is nothing else
-        // to fall back on. Scanning every second forever for a lectern that may never load isn't
-        // worth it.
+        // Throttled, because the caller ticks at 1 Hz and this walks every loaded object. It can't
+        // stop altogether, since a failed room harvest leaves nothing else to fall back on.
         if (++sinceLastScan < ScanEveryTicks)
         {
             return false;
@@ -135,14 +114,10 @@ internal static class CollectionBook
         return HarvestFromSourceRoom();
     }
 
-    // For a player who has loaded nothing containing a lectern. Searches the loaded asset, never
-    // an instance: Addressables hands back the prefab's own hierarchy, so GetComponentInChildren
-    // walks it in memory and Instantiate clones just the lectern's subtree. The room is never
-    // built. Detaching does lose any scale or rotation its parents applied.
-    //
-    // The Addressables handle is never released. Releasing it would drop the
-    // refcount to zero and unload the bundle, taking the sprites and materials the clone still
-    // points at, and the book would render as nothing
+    // Searches the loaded asset, never an instance: Addressables hands back the prefab's own
+    // hierarchy, so Instantiate clones just the lectern's subtree and the room is never built.
+    // Detaching loses any scale or rotation its parents applied. The handle is never released,
+    // because that drops the refcount to zero and unloads the bundle the clone's sprites live in.
     private static bool HarvestFromSourceRoom()
     {
         try

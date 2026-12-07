@@ -4,9 +4,8 @@ using UnityEngine.SceneManagement;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// Debug only. Logs what the game hands out and asks for as you play, one "[AP] Survey:" line per
-// event, so a play-through of new content (Woolhaven) becomes a list of candidate checks and the
-// conditions behind them. Game events only, no patches, so it can't change what it watches.
+// Debug only. Logs game events as you play, so a play-through of new content becomes a list of
+// candidate checks. Events only, no patches, so it can't change what it watches.
 internal static class WorldSurvey
 {
     private static bool registered;

@@ -9,11 +9,10 @@ namespace Archipelago.CultOfTheLamb.Patches;
 [HarmonyPatch(typeof(BaseChainDoor), "OnEnable")]
 internal static class GatewayGoalPatch
 {
-    // How many real Bishop kills open the Gateway, or 0 when this seed's goal doesn't use it.
-    // GoalService owns the writes, so a disconnected session leaves the door vanilla.
+    // 0 when this seed's goal doesn't use it. GoalService owns the writes, so a disconnected
+    // session leaves the door vanilla.
     internal static int RequiredBishops { get; set; }
 
-    // The progress value from which the door finishes the last break by itself.
     private const int FinalChainStep = 4;
 
     private static void Prefix()

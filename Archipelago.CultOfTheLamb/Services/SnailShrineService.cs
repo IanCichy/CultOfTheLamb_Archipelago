@@ -2,11 +2,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Sends Snail Shrine N once N shrines have a Shell, in any order. Logic can't see which hub holds
-// which shrine, only how many are reachable, so the checks follow the count.
-//
-// The game records them as five save booleans, ShellsGifted_0 to _4, with no event, so this polls
-// them. Being save state, that also catches offerings made while disconnected.
+// Sends Snail Shrine N once N shrines have a Shell, in any order, since logic can only see how
+// many are reachable. The game stores ShellsGifted_0 to _4 with no event, so this polls them,
+// which also catches offerings made while disconnected.
 internal class SnailShrineService : IService
 {
     private readonly ArchipelagoSession session;
@@ -70,7 +68,6 @@ internal class SnailShrineService : IService
         }
     }
 
-    // Five separately-named booleans rather than an array, so this is an explicit switch
     private static bool IsGifted(DataManager dataManager, int index)
     {
         switch (index)

@@ -77,12 +77,10 @@ internal static class TreeShuffle
     {
         foreach (var chain in chains)
         {
-            // A member the tree doesn't have (renamed by a game update) drops out of its chain, so
-            // the rest still sorts and the shuffle isn't lost over one name
+            // A member the tree doesn't have (renamed by a game update) drops out of its chain
             var members = chain.Where(u => !pinned.Contains(u) && tree.Any(t => t.Contains(u))).ToList();
             var positions = members.Select(u => Find(tree, u)).ToList();
 
-            // sort in order
             positions.Sort((a, b) => a.Tier.CompareTo(b.Tier));
             for (var i = 0; i < members.Count; i++)
             {

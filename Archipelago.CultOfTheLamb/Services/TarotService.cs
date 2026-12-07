@@ -6,36 +6,20 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-/// <summary>
-/// Makes the tarot collection an Archipelago system. Earning a card sends a check, and cards
-/// arrive as items.
-/// </summary>
-/// <remarks>
-/// The collection is emptied on connect, including the cards the game normally starts you with.
-/// The seed's starting cards are then given straight back.
-///
-/// Cards are matched through slot data, keyed by AP item name, since display names don't match the
-/// game's names ("The Burning Dead" is Skull). ManagedCollection does the revoke, restore and
-/// sweep work. This class reads slot data, decides unlocks and wires up the patches.
-///
-/// A card earned while disconnected sends no check, and the connect sweep takes it back out of
-/// the collection. It isn't lost: it goes into the revoked set with everything else we took, so
-/// Restore hands it back on disconnect. What's missing is the check, and telling an offline card
-/// apart from a granted one would need a new saved record, which can't live in Register because
-/// that runs before any items are applied.
-/// </remarks>
+// Cards are matched through slot data keyed by AP item name, since display names don't match the
+// game's ("The Burning Dead" is Skull). A card earned while disconnected sends no check; the
+// connect sweep revokes it and Restore hands it back on disconnect.
+// Sending that check would mean telling an offline card apart from a granted one, which needs a
+// new saved record, and Register can't hold it because it runs before any items are applied.
 internal class TarotService : IService
 {
     private readonly ArchipelagoSession session;
 
-    // AP item name -> card, for every card this seed manages
     private readonly Dictionary<string, TarotCards.Card> itemNameToCard;
 
-    // Card -> the check that earning it sends. Cards sold in shops are absent, their check
-    // lives on the shop slot instead
+    // Cards sold in shops are absent, since their check lives on the shop slot.
     private readonly Dictionary<TarotCards.Card, long> cardToCheckId;
 
-    // Cards the seed says the player begins with. No check, no item
     private readonly HashSet<TarotCards.Card> startingCards;
 
     private readonly ManagedCollection<TarotCards.Card> collection;
@@ -72,59 +56,48 @@ internal class TarotService : IService
 
     public void Unregister()
     {
-        // Reference writes, so they're safe from any thread, and they stop new work starting
-        // while the restore is in flight.
+        // Reference writes are safe from any thread.
         TarotUnlockPatch.Decide = null;
         TarotVisibility.GrantedCards = null;
 
-        // Unregister runs on the websocket thread, by way of Session_SocketClosed and
-        // TeardownSession, and PlayerFoundTrinkets is a plain List the main thread iterates.
-        // Touching it from here can throw mid-enumeration or undo a lend that's part-way through.
-        //
-        // If a reconnect beats the drain, the new session's sweep takes back out whatever
-        // this puts in, and the store is what makes that safe either way.
+        // This runs on the websocket thread, and PlayerFoundTrinkets is a plain List the main
+        // thread iterates. If a reconnect beats the drain, the new session's sweep takes back out
+        // whatever this puts in.
         MainThreadQueue.Enqueue(collection.End);
     }
 
-    // Sweeps the collection back to the invariant. See ManagedCollection.Tick
     internal void Tick()
     {
         collection.Tick();
     }
 
-    // What should happen when the game tries to unlock a card. See TarotUnlockPatch
     private TarotUnlockPatch.UnlockDecision Decide(TarotCards.Card card)
     {
-        // Not part of this seed, meaning co-op cards or Woolhaven ones without the DLC option.
-        // The game keeps them entirely, because nothing here would ever grant them back.
+        // Co-op cards, or Woolhaven ones without the DLC option. Nothing here would grant them back.
         if (!collection.IsManaged(card))
         {
             return TarotUnlockPatch.UnlockDecision.Allow;
         }
 
-        // A shop slot already sent its own check for this purchase.
         if (ShopSlotDisplayPatch.ConsumeSuppressedUnlock(card))
         {
             return TarotUnlockPatch.UnlockDecision.Swallow;
         }
 
-        // Sent even when the card is already in `granted`. That's the point of holding
-        // Archipelago's cards outside the collection. The trigger stays available, so finding
-        // a card the multiworld already gave you still pays its check.
+        // Sent even when the card is already granted, so finding a card the multiworld already
+        // gave you still pays its check.
         if (cardToCheckId.TryGetValue(card, out var checkId))
         {
             CheckSender.Send(session, checkId);
             return TarotUnlockPatch.UnlockDecision.SendCheck;
         }
 
-        // Ours, but its check lives on a shop slot rather than on the card, so the card is
-        // still withheld (it comes from the pool) and nothing is sent. Every card has exactly
-        // one location, and for these that location is the shop.
+        // Its check lives on a shop slot, but the card still comes from the pool.
         return TarotUnlockPatch.UnlockDecision.Swallow;
     }
 
-    // Returns false so the caller can keep looking. Granting is a set Add, so this replays
-    // safely, which it must: the collection is rebuilt from the item history on every connect
+    // Granting is a set Add, so this replays safely, which it must: the collection is rebuilt
+    // from the item history on every connect.
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemNameToCard.TryGetValue(itemName, out var card))
@@ -132,9 +105,7 @@ internal class TarotService : IService
             return false;
         }
 
-        // No game-side alert is raised. ArchipelagoItemLogicController already announces every
-        // item received, and the game's card-unlocked alert would badge a card its own
-        // collection doesn't contain.
+        // No game alert: it would badge a card the game's own collection doesn't contain.
         collection.Grant(card);
 
         Log.LogInfo($"[AP] Tarot card '{itemName}' ({card}) unlocked.");
@@ -149,8 +120,6 @@ internal class TarotService : IService
         }
     }
 
-    // AP item name -> card. Cards whose enum name this build doesn't recognize are dropped
-    // with a warning
     internal static Dictionary<string, TarotCards.Card> ParseCards(
         IReadOnlyDictionary<string, object> slotData)
     {
@@ -172,7 +141,6 @@ internal class TarotService : IService
         return result;
     }
 
-    // Card -> location id, from "tarotCardLocations" (keyed by enum name)
     internal static Dictionary<TarotCards.Card, long> ParseCardLocations(
         IReadOnlyDictionary<string, object> slotData)
     {
@@ -195,7 +163,6 @@ internal class TarotService : IService
         return result;
     }
 
-    // Cards granted at seed start, from "startingTarotCards" (enum names)
     internal static HashSet<TarotCards.Card> ParseStartingCards(
         IReadOnlyDictionary<string, object> slotData)
     {
@@ -222,8 +189,7 @@ internal class TarotService : IService
         return SlotData.TryParseEnum(internalName, context, out card);
     }
 
-    // Malformed entries skip their own card rather than throwing. This runs during connect,
-    // so a throw would cost the whole session
+    // This runs during connect, where a throw would cost the whole session.
     private static bool TryParseLocationId(JToken value, string context, out long locationId)
     {
         locationId = 0;

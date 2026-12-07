@@ -23,20 +23,13 @@ internal static class DebugCommands
 
     internal static void Init(ConfigFile config)
     {
-        // ---- the only key in a normal build ----
-
-        // The whole bug-reporting flow is "press F9, send LogOutput.log", so this has to survive
-        // in every build or bug reports lose their main diagnostic.
+        // The bug-reporting flow is "press F9, send LogOutput.log", so this is in every build.
         debugKey = Bind(config, "DumpStateKey", KeyCode.F9,
             "Dumps Archipelago client state, the game's boss-kill records, and every "
             + "MiniBossController in the current scene (internal name -> display name) to the log.");
 
 #if AP_DEBUG_KEYS
-        // ---- developer only, compiled out of every other build ----
-
-        // A shortcut, not the only way in. The panel is on the main menu and the pause menu, so
-        // players never need this. Kept on its original config name so existing setups don't lose
-        // their binding.
+        // Kept on its original config name so existing setups don't lose their binding.
         connectKey = Bind(config, "ConnectKey", KeyCode.F5,
             "Opens (or closes) the Archipelago connection panel.");
 
@@ -72,8 +65,6 @@ internal static class DebugCommands
             + "(tests sermon checks without grinding real sermons).",
             DebugActions.FillSermonBar);
 
-        // A shortcut, not the only way in. The viewer is on the Temple Altar menu. Useful because
-        // this reaches it from anywhere, including away from the Temple.
         BindFeatureKey(config, "SermonTreeViewerKey", KeyCode.F3,
             "Opens the game's own sermon upgrade tree as a read-only viewer.",
             () => UI.SermonTreeViewer.Open(null),
@@ -127,8 +118,8 @@ internal static class DebugCommands
 
     internal static void Update()
     {
-        // The event-based keys need the plugin's Archipelago reference, which isn't available
-        // when bindings is built, so they can't live in that list.
+        // The event-based keys need the plugin's client, which isn't available when bindings is
+        // built.
         Fire(debugKey, () => OnDebugKeyPressed?.Invoke());
 
 #if AP_DEBUG_KEYS
@@ -144,11 +135,8 @@ internal static class DebugCommands
         }
     }
 
-    // Runs a keybind's handler if it was pressed.
-    //
-    // A debug keybind must never take the game down with it. These call into game APIs that
-    // may not be initialized depending on where the player is, such as the main menu or
-    // mid-crusade
+    // A debug keybind must never take the game down. Handlers call game APIs that may not be
+    // initialized yet, such as on the main menu or mid-crusade.
     private static void Fire(ConfigEntry<KeyboardShortcut> key, Action handler)
     {
         if (key == null || !key.Value.IsDown())
@@ -171,11 +159,9 @@ internal static class DebugCommands
 #if AP_DEBUG_KEYS
     internal static event Action OnConnectKeyPressed;
 
-    // Ctrl+F9. An event rather than a BindFeatureKey handler, because it needs the
-    // ArchipelagoClient, which lives on the plugin
+    // Events rather than BindFeatureKey handlers, because they need the plugin's client.
     internal static event Action OnQuestGuideKeyPressed;
 
-    // Ctrl+F2. Needs the ArchipelagoClient to re-check the goal after writing
     internal static event Action OnCompleteBishopsKeyPressed;
 
     internal static event Action OnDeathLinkKeyPressed;
