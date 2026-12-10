@@ -5,12 +5,11 @@ using UnityEngine.EventSystems;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// Freezing the player and suspending the game's UI input both wait for the first repaint rather
-// than Open. Applied up front, a window that never appears would leave the player frozen with the
-// only way out drawn inside it.
+// Base for the mod's IMGUI panels: open, close, draw and the close keys.
+// Freezes the player and the game's menus while a panel is on screen.
 internal abstract class ApPanelBase
 {
-    // Two IMGUI windows sharing one id fight over position and focus, so each must be unique.
+    // Unique per panel. Two windows with one id fight over position and focus.
     protected abstract int WindowId { get; }
 
     protected abstract string Title { get; }
@@ -19,14 +18,13 @@ internal abstract class ApPanelBase
 
     internal bool IsOpen { get; private set; }
 
-    // IMGUI's default font is unreadably small on modern screens, so everything is authored at this
-    // height and scaled to the actual screen.
+    // Panels are laid out at this screen height and scaled to the real one.
     protected const float DesignHeight = 1080f;
 
     protected Rect window = new(60f, 60f, 460f, 0f);
 
-    // So closing can't unfreeze something else that started while the panel was open, such as
-    // a cutscene.
+    // True only when this panel froze the player.
+    // Closing won't unfreeze a cutscene that started while it was open.
     private bool frozePlayer;
 
     private readonly List<BaseInputModule> suspendedModules = new();
@@ -35,15 +33,15 @@ internal abstract class ApPanelBase
 
     private bool hasRepainted;
 
-    // No draw calls means OnGUI never ran, while draws with no repaints means IMGUI ran and Unity
-    // never painted the window.
+    // Zero draws means OnGUI never ran.
+    // Draws with no repaints means IMGUI ran but the window never painted.
     private int drawCalls;
     private int repaintCalls;
 
     private bool drawFailed;
     private bool loggedScaleFallback;
 
-    // One entry per panel constructed in Awake, so it never grows during play.
+    // Every panel, added by its constructor.
     private static readonly List<ApPanelBase> panels = new();
 
     private static bool loggedInputFailure;
@@ -74,7 +72,7 @@ internal abstract class ApPanelBase
             return;
         }
 
-        // With no live host there is no OnGUI call at all, so refusing beats opening blind.
+        // No host means no OnGUI calls, and the panel would open invisible.
         if (host == null)
         {
             Log.LogWarning($"[AP] The {Title} panel has no OnGUI host, so it cannot be shown. "
@@ -93,7 +91,7 @@ internal abstract class ApPanelBase
 
         OnOpened();
 
-        // A zero screen height scales the window to nothing while everything else looks healthy.
+        // Logs the screen size. A zero height scales the window to nothing.
         Log.LogInfo($"[AP] Opened the {Title} panel. Screen {Screen.width}x{Screen.height}, "
             + $"scale {CurrentScale():0.000}. Escape, pause or back closes it.");
     }
@@ -122,7 +120,7 @@ internal abstract class ApPanelBase
     {
     }
 
-    // The host is disabled while the panel is closed, so IMGUI dispatch costs nothing.
+    // The host stays disabled while the panel is closed.
     internal void AttachTo(ApPanelHost host)
     {
         this.host = host;
@@ -130,8 +128,8 @@ internal abstract class ApPanelBase
         host.enabled = IsOpen;
     }
 
-    // Driven from ArchipelagoPlugin.Update rather than the host, because a way out of a panel
-    // that cannot draw must not run through the thing that cannot draw.
+    // Called from ArchipelagoPlugin.Update, not the host.
+    // A panel that can't draw still has to close.
     internal static void TickAll()
     {
         UnlockGameNavigatorWhenDue();
@@ -144,8 +142,7 @@ internal abstract class ApPanelBase
             }
             catch (Exception e)
             {
-                // Shares the plugin's only Update with draining the client's queues. Logged once,
-                // or a persistent fault would bury the rest of the log.
+                // Logged once, or a persistent fault would bury the rest of the log.
                 if (!loggedTickFailure)
                 {
                     loggedTickFailure = true;
@@ -156,7 +153,7 @@ internal abstract class ApPanelBase
         }
     }
 
-    // The escape hatch, so everything in here has to work with the window invisible.
+    // The way out. Everything here has to work with the window invisible.
     private void Tick()
     {
         if (!IsOpen)
@@ -164,8 +161,7 @@ internal abstract class ApPanelBase
             return;
         }
 
-        // One that has painted is on screen with its own Close button, and pulling it out over a
-        // single bad frame would be the worse trade.
+        // Only closes a panel that never painted. One that painted has its own Close button.
         if (drawFailed && !hasRepainted)
         {
             Close("it threw before it ever drew");
@@ -185,12 +181,12 @@ internal abstract class ApPanelBase
     {
     }
 
-    // The game's UI actions (RewiredUIInputSource.cs:39-69)
+    // The game's UI actions (RewiredUIInputSource (:35-69))
     protected const int UiHorizontalAction = 35;
     protected const int UiAcceptAction = 38;
     protected const int UiCancelAction = 39;
 
-    // Rewired also maps keys like Space and Backspace to these, which would fire while typing.
+    // Controller only, or keys like Space and Backspace would fire these while typing.
     protected static bool ControllerButtonDown(int action)
     {
         if (!Rewired.ReInput.isReady)
@@ -238,9 +234,10 @@ internal abstract class ApPanelBase
     private static bool UsingController(Rewired.Player player) =>
         player.controllers.GetLastActiveController()?.type == Rewired.ControllerType.Joystick;
 
-    // The pause button matters, since a controller player can't reach the drawn Close button once
-    // UI input is suspended. Read from Rewired because InputManager's Instance getter re-inits
-    // Steam input when the game has not (Singleton.cs:9-18, InputManager.cs:47-54).
+    // Escape, the pause button, or a controller's cancel.
+    // A controller can't reach the drawn Close button while UI input is suspended.
+    // Reads Rewired directly. InputManager's Instance getter can re-init Steam input
+    // (Singleton (:9-18), InputManager (:47-54)).
     private static bool ClosePressed()
     {
         try
@@ -255,9 +252,8 @@ internal abstract class ApPanelBase
                 return false;
             }
 
-            // RewiredInputManager only wraps this call (RewiredInputManager.cs:30) and needs an
-            // unreferenced assembly. Same sweep as InputSource.GetButtonDown
-            // (InputSource.cs:89-104).
+            // Same sweep as InputSource.GetButtonDown (InputSource (:89-104)).
+            // RewiredInputManager (:30) only wraps this call and needs an unreferenced assembly.
             for (var i = 0; i < 4; i++)
             {
                 var player = Rewired.ReInput.players.GetPlayer(i);
@@ -301,21 +297,21 @@ internal abstract class ApPanelBase
         // Scaling the matrix rather than each font keeps hit-testing correct.
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
 
-        // Only catches GUILayout.Window itself. IMGUI runs DrawContents after this returns, so a
-        // throw in the contents is logged by Unity instead, and Escape or pause is the way out.
+        // Catches GUILayout.Window only. IMGUI runs DrawContents after this returns.
+        // Unity logs a throw in the contents, and Escape or pause still closes the panel.
         try
         {
             window = GUILayout.Window(WindowId, window, DrawContents, Title);
         }
         catch (ExitGUIException)
         {
-            // IMGUI's own control flow, and swallowing it corrupts the pass it is unwinding.
+            // IMGUI's own control flow. Swallowing it corrupts the pass it unwinds.
             GUI.matrix = previousMatrix;
             throw;
         }
         catch (Exception e)
         {
-            // Tick does the closing, so a GUI pass already in trouble doesn't tear state down too.
+            // Tick does the closing, outside the GUI pass.
             if (!drawFailed)
             {
                 drawFailed = true;
@@ -346,12 +342,12 @@ internal abstract class ApPanelBase
         Log.LogInfo($"[AP] The {Title} panel painted its first frame, so the player is frozen and "
             + "the game's menus are inert until it closes.");
 
+        // Waits for the first repaint. A window that never shows would leave the player stuck.
         FreezePlayer();
         SuspendGameUi();
     }
 
-    // A non-positive height would scale the window to nothing, leaving its side effects with no
-    // visible window, so that falls back to 1:1.
+    // Screen height over DesignHeight, else 1:1 when the height isn't positive.
     private float CurrentScale()
     {
         var height = Screen.height;
@@ -374,8 +370,8 @@ internal abstract class ApPanelBase
     protected static bool HasLoadedSave() =>
         DataManager.Instance != null && PlayerFarming.Instance != null;
 
-    // Otherwise typing walks the player around. The state has no timeout
-    // (PlayerFarming.cs:757-771) and nothing in the game clears it, so it waits for a repaint.
+    // Stops typing from walking the player around.
+    // InActive has no timeout (PlayerFarming (:757-771)) and nothing in the game clears it.
     private void FreezePlayer()
     {
         if (PlayerFarming.Instance == null)
@@ -418,9 +414,9 @@ internal abstract class ApPanelBase
         }
     }
 
-    // IMGUI and the game's UI take input separately, so clicks would land on the menu behind too.
-    // The modules are disabled rather than the EventSystem, because the game reads
-    // EventSystem.current unguarded every frame (ForceSelection.cs:13, :24, :33).
+    // Stops clicks on the panel also landing on the game's menu behind it.
+    // Disables the input modules, not the EventSystem. The game reads EventSystem.current
+    // without a null check (ForceSelection (:13, :24, :36)).
     private void SuspendGameUi()
     {
         LockGameNavigator();
@@ -460,8 +456,8 @@ internal abstract class ApPanelBase
         }
     }
 
-    // The game's menus read the controller through UINavigatorNew, not the EventSystem. The
-    // game's own error popup uses the same two locks (ErrorMessage.cs:15-25).
+    // The game's menus read the controller through UINavigatorNew, not the EventSystem.
+    // Same two locks as the game's error popup (ErrorMessage (:15-25)).
     private static bool lockedNavigator;
     private static bool navigatorWasLocked;
     private static int unlockNavigatorFrame = -1;
@@ -474,7 +470,7 @@ internal abstract class ApPanelBase
             return;
         }
 
-        // So closing doesn't unlock a menu the game had locked already.
+        // Closing won't unlock a menu the game had already locked.
         navigatorWasLocked = navigator.LockInput || navigator.LockNavigation;
         navigator.LockInput = true;
         navigator.LockNavigation = true;

@@ -4,8 +4,9 @@ using UnityEngine.AddressableAssets;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// Weapons and curses have no screen in the game, so this display is built from the crusade
-// podium, loaded through Addressables since it isn't in Resources. Nothing is written to the save.
+// A base display for weapons and curses. The game has no screen for them.
+// Built from the crusade podium, loaded through Addressables (it isn't in Resources).
+// Nothing is written to the save.
 internal static class EquipmentPedestal
 {
     // Short key first, since a path key is more likely to be renamed by a game update.
@@ -27,9 +28,8 @@ internal static class EquipmentPedestal
 
     private static readonly Dictionary<EquipmentType, GameObject> byFamily = new();
 
-    // Inactive so clones' Awake never runs. Interaction_WeaponSelectionPodium reads
-    // BiomeGenerator.Instance.CurrentRoom and destroys itself off the floor number, so it has to be
-    // stripped first.
+    // Inactive parent for spawning pedestals. Clones' Awake doesn't run under it
+    // Interaction_WeaponSelectionPodium destroys itself off the floor number unless stripped first
     private static GameObject staging;
 
     internal static int Count => spawned.Count;
@@ -87,7 +87,6 @@ internal static class EquipmentPedestal
             Object.DontDestroyOnLoad(staging);
         }
 
-        // Into the inactive staging parent first, so nothing on the prefab wakes before it's safe.
         var plinth = Object.Instantiate(prefab, staging.transform);
         ApplyLitState(plinth, received);
         Strip(plinth);

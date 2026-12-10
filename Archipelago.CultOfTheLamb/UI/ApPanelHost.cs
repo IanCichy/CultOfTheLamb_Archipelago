@@ -2,9 +2,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// Owns one panel's OnGUI callback so it can be turned off. Having an OnGUI method at all makes
-// Unity call it several times a frame, even when it returns straight away, and a disabled component
-// gets no calls. One per panel, so each panel can be turned off on its own.
+// Calls one panel's Draw from OnGUI. One host per panel.
+// Disabled while its panel is closed. Unity calls any OnGUI several times a frame.
 internal class ApPanelHost : MonoBehaviour
 {
     internal ApPanelBase Panel;

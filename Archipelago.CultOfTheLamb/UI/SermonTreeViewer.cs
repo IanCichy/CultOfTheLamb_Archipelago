@@ -8,20 +8,20 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// Randomizing sermons takes away the only normal way to see this tree. It creates the prefab
-// directly instead of calling ShowPlayerUpgradeTree, because on a Seasons save that call sets a
-// reveal mode that unlocks an upgrade for free when the menu opens.
+// Opens the sermon tree view-only, for seeds that randomize sermons.
+// Instantiates the prefab, not ShowPlayerUpgradeTree (UIManager (:1782)).
+// On a Seasons save that call sets a reveal mode that unlocks an upgrade for free.
 internal static class SermonTreeViewer
 {
-    // The cancel patch compares against this by reference, so it can never touch the game's own.
+    // The open viewer. The patches match it by reference and leave the game's own tree alone.
     internal static UIUpgradePlayerTreeMenuController Viewer { get; private set; }
 
-    // False at the main menu, which is why the IMGUI fallback panel still exists.
+    // False when UIManager or its tree prefab isn't loaded, like at the main menu.
     internal static bool IsAvailable =>
         MonoSingleton<UIManager>.Instance != null
         && MonoSingleton<UIManager>.Instance.UpgradePlayerTreeMenuTemplate != null;
 
-    // onClosed also runs when the viewer can't open, so a caller that hid itself still comes back.
+    // onClosed also runs when the viewer fails to open. A caller that hid itself comes back.
     internal static void Open(Action onClosed)
     {
         if (Viewer != null)
@@ -53,38 +53,39 @@ internal static class SermonTreeViewer
             return;
         }
 
-        // Awake ran inside Instantiate, so set this before anything that can raise a callback.
+        // Awake ran inside Instantiate. Set this before anything that can raise a callback.
         Viewer = viewer;
 
         Neuter(viewer);
         HideTierDividers(viewer);
 
-        // Awake deactivates this so the vanilla flow can't be escaped, but a viewer must be.
+        // Awake hides the back prompt (UIUpgradePlayerTreeMenuController (:101)).
+        // The viewer needs it.
         if (viewer.disableBackPrompt != null)
         {
             viewer.disableBackPrompt.SetActive(true);
         }
 
-        // OnShowStarted re-subscribes every node's confirm handler, after the setup above.
+        // Again on show. OnShowStarted re-subscribes every node's confirm handler.
         viewer.OnShow += () => Neuter(viewer);
 
-        // OnHidden rather than OnCancel, because the subclass's empty OnCancelButtonInput never
-        // sets _didCancel, so OnCancel never fires. Hide always reaches this.
+        // OnHidden, not OnCancel. The empty OnCancelButtonInput (:93) never sets _didCancel.
         viewer.OnHidden += () =>
         {
             Viewer = null;
             onClosed?.Invoke();
         };
 
-        // The inherited Show(bool). Never Show(UpgradeSystem.Type). See the class comment.
+        // The inherited Show(bool), never Show(UpgradeSystem.Type). See the class comment.
         viewer.Show(false);
 
-        // A no-op if something else is still the current menu, which is why callers hide first.
+        // A no-op while another menu is current. Callers hide first.
         MonoSingleton<UIManager>.Instance.SetMenuInstance(viewer, 0f, false);
     }
 
-    // Required. UIPlayerUpgradeUnlockOverlayController.IsAvailable always returns true, so this
-    // tree has no currency gate: holding confirm unlocks any available node for free.
+    // Makes every node unbuyable.
+    // The tree has no currency gate.
+    // UIPlayerUpgradeUnlockOverlayController.IsAvailable always returns true.
     private static void Neuter(UIUpgradePlayerTreeMenuController viewer)
     {
         foreach (var node in viewer.GetComponentsInChildren<UpgradeTreeNode>(includeInactive: true))
@@ -94,12 +95,12 @@ internal static class SermonTreeViewer
                 continue;
             }
 
-            // The only route from the node's onClick to DoUnlock. It also covers Button.OnSubmit,
-            // which MMButton doesn't route through Confirmable.
+            // The only route from the node's onClick to DoUnlock.
+            // Also covers Button.OnSubmit, which MMButton doesn't route through Confirmable.
             node.OnUpgradeNodeSelected = null;
 
-            // Confirmable, not Interactable. UpgradeMenuCursor only considers interactable nodes
-            // and dereferences the nearest unguarded, so a dead tree throws on the first flick.
+            // Confirmable, not Interactable. UpgradeMenuCursor only considers interactable nodes,
+            // and with none it throws on the first flick.
             if (node.Button != null)
             {
                 node.Button.Confirmable = false;
@@ -108,9 +109,9 @@ internal static class SermonTreeViewer
     }
 
 
-    // The "N / M" tier rules describe spending upgrades to open the next row, which can't happen
-    // here. Done on our instance rather than by patching NumRequiredNodesForTier, which also
-    // decides node state for the game's own sermon tree.
+    // Hides the "N / M" tier dividers. Nothing can be bought here to open the next row.
+    // Done on this instance, not by patching NumRequiredNodesForTier.
+    // The game's own sermon tree uses that too.
     private static void HideTierDividers(UIUpgradePlayerTreeMenuController viewer)
     {
         foreach (var divider in viewer.GetComponentsInChildren<TierLockIcon>(includeInactive: true))

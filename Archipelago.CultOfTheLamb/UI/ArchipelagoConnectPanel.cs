@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// The connect form. IMGUI rather than the game's UI, since a native form means reusing a
-// prefab's private fields, and getting that wrong can break the game's menus.
+// The connect form: server, port, slot and password, with Connect and Disconnect.
+// IMGUI, not the game's UI. A native form would reuse a prefab's private fields.
 internal class ArchipelagoConnectPanel : ApPanelBase
 {
     private readonly ArchipelagoClient client;
@@ -31,14 +31,13 @@ internal class ArchipelagoConnectPanel : ApPanelBase
     private GUIStyle errorStyle;
     private GUIStyle selectedButtonStyle;
 
-    // The highlight only shows once a controller is used
+    // The controller's selected button. The highlight only shows once a controller is used
     private int selected;
     private bool showSelection;
     private bool stickHeld;
     private bool showingSaveWarning;
 
-    // The A press that opened the panel from the pause menu is still "down" for a moment, and
-    // would otherwise press Connect straight away
+    // Skips the A press that opened the panel from the pause menu, or it would press Connect
     private float ignoreControllerUntil;
 
     private readonly struct PanelButton
@@ -136,12 +135,11 @@ internal class ArchipelagoConnectPanel : ApPanelBase
 
         GUILayout.Space(4f);
 
-        // Only the title bar drags, so the fields stay clickable
+        // Only the title bar drags. The fields stay clickable
         GUI.DragWindow(new Rect(0f, 0f, window.width, 24f));
     }
 
-    // Typing still needs a keyboard, but a controller player can connect and disconnect with
-    // details entered earlier.
+    // Controller support for the buttons. Typing still needs a keyboard.
     protected override void OnTick()
     {
         if (Time.unscaledTime < ignoreControllerUntil)
@@ -151,7 +149,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
 
         var buttons = Buttons();
 
-        // The save warning swaps the buttons out, so start on Cancel rather than "Connect anyway"
+        // The save warning swaps the buttons out. Start on Cancel, not "Connect anyway"
         if (SaveWarningUp != showingSaveWarning)
         {
             showingSaveWarning = SaveWarningUp;
@@ -199,7 +197,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
             };
         }
 
-        // A pending retry doesn't block Connect, so pressing it skips the backoff
+        // A pending retry doesn't block Connect. Pressing it skips the backoff
         var canConnect = !client.Connecting && HasLoadedSave() && slot.Trim().Length > 0;
 
         return new[]
@@ -227,7 +225,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         return result;
     }
 
-    // In-progress states win over the last error, so a retry doesn't flash the old failure
+    // Connected, connecting and retrying all show before the last error
     private string StatusText()
     {
         if (client.IsConnected)
@@ -260,7 +258,7 @@ internal class ArchipelagoConnectPanel : ApPanelBase
         return $"Not connected. {error}";
     }
 
-    // Saved before connecting so a typo is still there to fix when it fails
+    // Saved before connecting. A failed connect keeps the typo there to fix
     private void SaveAndConnect()
     {
         serverEntry.Value = server.Trim();

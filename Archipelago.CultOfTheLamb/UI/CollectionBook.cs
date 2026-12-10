@@ -7,14 +7,13 @@ using UnityEngine.SceneManagement;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// The relic and tarot lectern, copied out of the game and stood in the base. The game never spawns
-// one: each lectern is placed by hand in a room prefab, and Interaction has dozens of fields, so
-// copying a real one beats building one. Unlike the crusade podium the prefab is kept whole, since
-// the relic book never reads the current room, never destroys itself, and never writes to the save.
+// The relic and tarot lectern, copied from a game room and placed in the base.
+// Keeps one inactive template and spawns clones of it.
+// Kept whole, unlike the crusade podium.
+// The relic book never reads the room, destroys itself or writes the save.
 internal static class CollectionBook
 {
-    // Verified in play, and the only key here. An unverified key reads as researched when it isn't,
-    // which is how "WeaponPodium" ended up throwing on every launch
+    // Room prefab with a lectern in it. Verified in play
     private const string SourceRoomKey = "Assets/_Rooms/Marketplace Relics.prefab";
 
     private static GameObject template;
@@ -27,8 +26,7 @@ internal static class CollectionBook
 
     private static readonly List<GameObject> spawned = new();
 
-    // Instantiate wakes a clone immediately unless it lands inactive, and parenting into an
-    // inactive object is what makes it land that way
+    // Inactive parent. Clones made under it don't wake until they're activated
     private static GameObject staging;
 
     internal static int Count => spawned.Count;
@@ -45,8 +43,7 @@ internal static class CollectionBook
         book.name = "AP Collection Book";
         book.transform.SetParent(null, worldPositionStays: false);
 
-        // Unparenting from a DontDestroyOnLoad object leaves the clone in that scene, where it
-        // outlives the base as a live Interaction. The active scene's unload takes it instead.
+        // Moved out of the DontDestroyOnLoad scene. Unloads with the base.
         SceneManager.MoveGameObjectToScene(book, SceneManager.GetActiveScene());
 
         book.transform.position = position;
@@ -69,8 +66,8 @@ internal static class CollectionBook
         spawned.Clear();
     }
 
-    // FindObjectsOfTypeAll, not FindObjectOfType: the latter sees only active objects in loaded
-    // scenes and the base has no lectern. This one also sees inactive objects and loaded prefabs.
+    // Copies any loaded lectern, including inactive objects and loaded prefabs.
+    // FindObjectOfType would only see active objects, and the base has no lectern.
     internal static bool TryAdoptFromScene()
     {
         if (template != null)
@@ -78,8 +75,8 @@ internal static class CollectionBook
             return true;
         }
 
-        // Throttled, because the caller ticks at 1 Hz and this walks every loaded object. It can't
-        // stop altogether, since a failed room harvest leaves nothing else to fall back on.
+        // Every 5th tick. It walks every loaded object.
+        // Never stops for good. A failed room harvest leaves nothing else.
         if (++sinceLastScan < ScanEveryTicks)
         {
             return false;
@@ -114,10 +111,9 @@ internal static class CollectionBook
         return HarvestFromSourceRoom();
     }
 
-    // Searches the loaded asset, never an instance: Addressables hands back the prefab's own
-    // hierarchy, so Instantiate clones just the lectern's subtree and the room is never built.
-    // Detaching loses any scale or rotation its parents applied. The handle is never released,
-    // because that drops the refcount to zero and unloads the bundle the clone's sprites live in.
+    // Loads the room prefab and copies only its lectern. The room is never built.
+    // Detaching loses any scale or rotation its parents applied.
+    // The handle is never released. That would unload the bundle the clone's sprites live in.
     private static bool HarvestFromSourceRoom()
     {
         try

@@ -5,31 +5,29 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.UI;
 
-// Not clickable, since anything catching clicks over the play area could eat attacks. Its own
-// canvas doesn't hide with the HUD, so visibility is copied from HUD_Manager.Hidden.
+// The Archipelago icon on the HUD: full color while connected, faded while not.
+// Hides with the HUD by copying HUD_Manager.Hidden. Never catches clicks.
 internal class ArchipelagoHudIndicator : MonoBehaviour
 {
     internal static Func<bool> IsConnected;
 
     private const string ObjectName = "ArchipelagoStatusIcon";
 
-    // Canvas units, tucked above and left of the faith ring. y is negative because the anchor is
-    // the top edge.
+    // Canvas units from the top-left corner, above and left of the faith ring.
     private static readonly Vector2 Inset = new(34f, -34f);
     private static readonly Vector2 Size = new(44f, 44f);
 
     private static readonly Color ConnectedTint = Color.white;
     private static readonly Color DisconnectedTint = new(1f, 1f, 1f, 0.3f);
 
-    // The HUD sits at 0 and the pause menu far higher, so this clears the HUD without fighting
-    // the pause menu.
+    // Above the HUD (0) and below the pause menu.
     private const int SortingOrder = 100;
 
     private static GameObject root;
 
     private Image image;
 
-    // Polled every frame rather than hooked to a HUD method, because the HUD is rebuilt per scene.
+    // Polled every frame. The HUD is rebuilt per scene.
     internal static void EnsureExists()
     {
         if (root != null)
@@ -43,7 +41,7 @@ internal class ArchipelagoHudIndicator : MonoBehaviour
             return;
         }
 
-        // No GraphicRaycaster, so this canvas can't intercept a click even in principle.
+        // No GraphicRaycaster. A click caught over the play area could eat an attack.
         root = new GameObject("ArchipelagoHud", typeof(Canvas));
         UnityEngine.Object.DontDestroyOnLoad(root);
 
