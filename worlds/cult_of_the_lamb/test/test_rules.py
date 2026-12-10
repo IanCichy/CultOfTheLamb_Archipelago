@@ -1,9 +1,6 @@
-"""Tests for depth bands and the excluded tail.
+"""Depth bands and the excluded tail.
 
-The failure these defend against isn't an invalid seed - it's a legal, miserable one. With
-region access items as the world's main progression, the fill is free to put the item that
-opens your fourth region behind "Sermon Upgrade 32", and the whole seed becomes one grind with
-nothing else to do.
+Keeps region access items off deep checks like "Sermon Upgrade 32".
 """
 
 from BaseClasses import CollectionState, ItemClassification, LocationProgressType
@@ -14,8 +11,8 @@ from ..items import item_table
 from ..locations import location_table
 from ..regions import REGION_NAMES
 
-# Blocks that live in "Cult" and so need bands imposed on them. Everything else is gated by
-# the region graph and gets its depth from real logic.
+# Blocks in the "Cult" region that get depth bands.
+# Everything else gets its depth from the region graph.
 BANDED_CATEGORIES = ("Sermon", "Follower", "TarotCard")
 
 
@@ -23,8 +20,7 @@ class RulesTestBase(WorldTestBase):
     game = "Cult of the Lamb"
 
     def fill(self):
-        """Actually place items. `world_setup` stops before the fill, so without this every
-        `location.item` is None and a placement assertion passes vacuously."""
+        """Places items. `world_setup` stops before the fill, leaving every `location.item` None."""
         from Fill import distribute_items_restrictive
 
         distribute_items_restrictive(self.multiworld)
@@ -50,7 +46,7 @@ class TestDepthBands(RulesTestBase):
     }
 
     def test_progression_never_lands_in_an_excluded_location(self):
-        """The whole point. Excluded locations take filler and traps only."""
+        """Excluded locations hold no progression."""
         self.fill()
 
         for location in self.multiworld.get_locations(1):
@@ -84,7 +80,7 @@ class TestDepthBands(RulesTestBase):
             )
 
     def test_tarot_cards_are_banded(self):
-        """45 unrestricted sphere-1 locations was the single biggest contributor."""
+        """Tarot card locations get depth bands too."""
         tarot = [
             location
             for location in self.banded_locations
@@ -102,8 +98,7 @@ class TestDepthBands(RulesTestBase):
         )
 
     def test_exclusion_stays_a_minority(self):
-        """Excluded locations can't hold useful items either, and this game's own items are
-        almost all useful - so the deep tail must stay a slice, not a half."""
+        """Under 30% of locations are excluded. They can't hold useful items either."""
         everything = self.multiworld.get_locations(1)
         excluded = [
             location
@@ -119,8 +114,7 @@ class TestDepthBands(RulesTestBase):
         )
 
     def test_every_banded_block_still_has_reachable_shallow_locations(self):
-        """A band split that put everything in the deep end would technically pass the
-        exclusion tests while making the block pointless."""
+        """Every banded block keeps some locations outside the excluded tail."""
         for category in BANDED_CATEGORIES:
             block = [
                 location
@@ -141,8 +135,7 @@ class TestDepthBands(RulesTestBase):
 
 
 class TestWoolhavenLeavesBaseBandsAlone(RulesTestBase):
-    """Turning Woolhaven on must not move a base-game location into a shallower band. The DLC
-    sermons and cards used to widen every band, which loosened base logic for no reason."""
+    """Turning Woolhaven on doesn't move any base-game location to a different band."""
 
     options = {
         "randomize_tarot_cards": 1,
@@ -185,8 +178,9 @@ class TestWoolhavenLeavesBaseBandsAlone(RulesTestBase):
 
 
 class TestNoGatingMeansNoBands(RulesTestBase):
-    """`all_unlocked` creates no progression items at all, so bands would make the deeper
-    ones genuinely unreachable. set_depth_rules must stay skipped entirely."""
+    """`all_unlocked` has no region access items, so set_depth_rules is skipped.
+
+    Bands past the first would be unreachable."""
 
     options = {
         "randomize_tarot_cards": 1,

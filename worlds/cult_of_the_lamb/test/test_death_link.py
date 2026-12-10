@@ -1,7 +1,6 @@
-"""death_link is a Choice so it can grow modes, but group YAMLs write it as a Toggle.
+"""death_link is a Choice that also takes the Toggle values group YAMLs write.
 
-`death_link: true` is what every core DeathLink option takes, and a Choice that only knows its
-own names fails generation on it. The aliases are what keep those YAMLs working.
+Like `death_link: true`.
 """
 
 import unittest

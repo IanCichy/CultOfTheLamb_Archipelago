@@ -1,13 +1,7 @@
 """The three pacing settings: Devotion per ability point, sermon XP per Temple upgrade, and
 Fast Build.
 
-They exist because the game's curves are built for completion across dozens of hours while a
-seed wants those blocks finishable in one, and all three are the same shape - a client-side
-postfix clamping one public static.
-
-The property worth defending is that they are **quality of life, not randomizer settings**: a
-seed with sermon randomization off must still be able to cap sermon XP. That's easy to break by
-folding a cap into the service that happens to care about it, so it's asserted here.
+Each is a client-side clamp, sent whether or not its block is randomized.
 """
 
 from test.bases import WorldTestBase
@@ -32,12 +26,11 @@ class TestDefaults(CapTestBase):
         devotion, sermon, build = self.caps()
         self.assertEqual(devotion, 70)
         self.assertEqual(sermon, 20)   # tenths, so 2.0 XP, the unit the game's bar counts in
-        self.assertEqual(build, 30)    # Fast Build on, so game-minutes matching a Sleeping Bag
+        self.assertEqual(build, 30)    # Fast Build on: six hammer swings, the same as a Bed
 
 
 class TestAllOff(CapTestBase):
-    """0 means "leave the game's own economy alone", and Fast Build off sends 0 for the same
-    reason."""
+    """0 leaves the game's own economy alone. Fast Build off also sends 0."""
     options = {
         "divine_inspiration_devotion_cap": 0,
         "sermon_xp_cap": 0,
@@ -49,8 +42,7 @@ class TestAllOff(CapTestBase):
 
 
 class TestCapsApplyWithBlocksDisabled(CapTestBase):
-    """The one that matters. Turning a block's randomization off must not disable its cap -
-    they're separate concerns, and the client registers EconomyService unconditionally."""
+    """Turning a block's randomization off doesn't disable its cap."""
     options = {
         "randomize_sermon_upgrades": False,
         "divine_inspiration_mode": "off",
@@ -71,8 +63,7 @@ class TestCapsApplyWithBlocksDisabled(CapTestBase):
 
 
 class TestExtremes(CapTestBase):
-    """Both ends of each range generate - a cap tighter than the first entry of a curve is legal,
-    just very fast."""
+    """The maximum of each range generates."""
     options = {
         "divine_inspiration_devotion_cap": 465,
         "sermon_xp_cap": 100,

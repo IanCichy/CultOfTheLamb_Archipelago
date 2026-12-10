@@ -1,9 +1,7 @@
-"""Tests for the win conditions, and for the Narinder goal in particular.
+"""Win conditions, the Narinder goals in particular.
 
-The Narinder goal is shaped differently from the other two: it is one encounter rather than N
-of four, so `required_count` must not touch it, and the Gateway only opens once every Bishop
-is dead - which is the whole of its logic. A completion condition that quietly ignored either
-of those would still generate, and would still look right in a spoiler header.
+narinder ignores `required_count` and needs every Bishop dead to open the Gateway.
+early_narinder opens it at `required_count` Bishops.
 """
 
 from BaseClasses import CollectionState
@@ -14,7 +12,7 @@ from . import CultOfTheLambTestBase
 
 class GoalTestBase(CultOfTheLambTestBase):
     def empty_state(self):
-        """A state holding nothing, so `completion_condition` is judged on its own terms."""
+        """A state holding nothing."""
         state = CollectionState(self.multiworld)
         state.update_reachable_regions(1)
         return state
@@ -34,7 +32,7 @@ class TestNarinderGoal(GoalTestBase):
         self.assertFalse(self.completion(self.empty_state()))
 
     def test_needs_every_region(self):
-        """All four Bishops, so every region access item. One short must fail."""
+        """All four Bishops, so every region access item. One short fails."""
         state = self.empty_state()
 
         # One fewer than the three copies a gated seed carries.
@@ -53,15 +51,13 @@ class TestNarinderGoal(GoalTestBase):
         self.assertTrue(self.completion(state))
 
     def test_all_bishop_locations_exist(self):
-        """The condition names these directly, and a rule naming a location that doesn't exist
-        would raise rather than quietly pass - but only at completion time."""
+        """The completion condition names these locations directly."""
         for name in BISHOP_LOCATIONS.values():
             self.assertIn(name, self.location_names)
 
 
 class TestNarinderIgnoresRequiredCount(GoalTestBase):
-    """`required_count` applies to the other two goals only. At 1 a Bishops seed would be won
-    by one Bishop; Narinder must still want all four."""
+    """narinder ignores `required_count`. At 1 it still needs all four Bishops."""
 
     options = {
         "goal": 2,
@@ -84,8 +80,7 @@ class TestNarinderIgnoresRequiredCount(GoalTestBase):
 
 
 class TestNarinderUngated(GoalTestBase):
-    """all_unlocked has no access items at all, so the condition has to hold without them -
-    otherwise a narinder seed on that setting would be unwinnable."""
+    """all_unlocked has no access items, so the goal is met with none."""
 
     options = {"goal": 2, "region_access_order": 3}
 
@@ -94,8 +89,7 @@ class TestNarinderUngated(GoalTestBase):
 
 
 class TestNarinderVanillaOrder(GoalTestBase):
-    """vanilla_order is still gated - only the sequence is fixed - so this behaves like the
-    randomized case rather than like all_unlocked."""
+    """vanilla_order is still gated, in a fixed sequence."""
 
     options = {"goal": 2, "region_access_order": 0}
 
@@ -114,12 +108,11 @@ class TestNarinderSlotData(GoalTestBase):
     options = {"goal": 2}
 
     def test_goal_value_reaches_the_client(self):
-        """The client switches on this int; GoalService.GoalNarinder is 2."""
+        """The client switches on this int. GoalService.GoalNarinder is 2."""
         self.assertEqual(self.world.fill_slot_data()["goal"], 2)
 
     def test_no_narinder_location(self):
-        """He is the win condition, not a check - a location that only fires at victory pays
-        nothing, and the four Bishop locations are the logic anchor instead."""
+        """Narinder is the win condition, not a check."""
         self.assertEqual(
             [name for name in self.location_names if "Narinder" in name], []
         )
@@ -168,8 +161,9 @@ class TestDuplicateRegionItemCountsOnce(GoalTestBase):
 
 
 class TestEarlyNarinderGoal(GoalTestBase):
-    """Goal 3. The client opens the Gateway once required_count Bishops are dead, and Narinder
-    needs no item, so the logic is the Bishops goal's count with the same required_count."""
+    """Goal 3. The client opens the Gateway once required_count Bishops are dead.
+
+    Narinder needs no item, so the logic is the Bishops goal's count."""
 
     options = {
         "goal": "early_narinder",
@@ -199,7 +193,7 @@ class TestEarlyNarinderGoal(GoalTestBase):
         )
 
     def test_does_not_reach_all_bishops(self):
-        """Two real kills never open Woolhaven, since the skipped Bishops are not recorded."""
+        """Two kills never open Woolhaven. The skipped Bishops aren't recorded."""
         self.assertFalse(self.world.goal_reaches_all_bishops)
 
 
@@ -266,7 +260,7 @@ class TestEarlyNarinderProgressive(TestEarlyNarinderGoal):
 
 
 class TestGoalValuesUnchanged(GoalTestBase):
-    """Saved YAMLs and the client both use these numbers, so they must never move."""
+    """Saved YAMLs and the client use these numbers. They must never change."""
 
     def test_values(self):
         from ..options import Goal

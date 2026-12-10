@@ -1,4 +1,4 @@
-"""Every option preset has to generate, since a broken one only shows up when someone picks it."""
+"""Every option preset generates and names only real options."""
 
 from .. import CultOfTheLambWeb
 from . import CultOfTheLambTestBase

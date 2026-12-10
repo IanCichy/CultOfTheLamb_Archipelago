@@ -1,11 +1,6 @@
 """The Archipelago objective guide and the vanilla follower-quest trim.
 
-Both are client-side presentation, which is exactly why they're asserted here. The guide is a
-read-only view over check state the client already derives - it creates no locations and no
-items - and nothing in a spoiler log would show a guidance option quietly growing a location
-block. The two options are also independent axes that a later refactor could easily couple
-("only trim when the guide is on"), which would be wrong: wanting a quieter game and wanting a
-checklist are separate wishes.
+Both are client-side. The guide adds no locations or items, and the two options are independent.
 """
 
 import unittest
@@ -41,7 +36,7 @@ class TestDefaults(GuideTestBase):
 
 
 class TestIndependentAxes(GuideTestBase):
-    """The one that matters. The trim is not a sub-setting of the guide."""
+    """The trim is not a sub-setting of the guide."""
     options = {
         "archipelago_objective_guide": False,
         "vanilla_follower_quests": "none",
@@ -52,7 +47,7 @@ class TestIndependentAxes(GuideTestBase):
 
 
 class TestGuideWithVanillaQuestsIntact(GuideTestBase):
-    """And the other direction: a checklist alongside the game's own quests is a legal seed."""
+    """The guide with the game's own quests unchanged is a legal seed."""
     options = {
         "archipelago_objective_guide": True,
         "vanilla_follower_quests": "unchanged",
@@ -72,12 +67,9 @@ class TestPinningPassesThrough(GuideTestBase):
 
 
 class TestGuideCreatesNothing(unittest.TestCase):
-    """Decision on record: the guide is guidance, not content. Quest-as-check was deliberately
-    deferred to a later sprint, so if either table ever grows a guide entry, it shows up here
-    rather than in someone's seed.
+    """Neither the location nor the item table has a guide entry.
 
-    A plain TestCase: both tables are module-level, so generating a multiworld to read them would
-    be two full seeds' work for two dict scans."""
+    A plain TestCase. Both tables are module-level."""
 
     def test_no_guide_locations(self):
         offenders = [
@@ -92,12 +84,10 @@ class TestGuideCreatesNothing(unittest.TestCase):
 
 
 class TestGuideDoesNotChangeTheSeed(GuideTestBase):
-    """The location set must be identical with the guide on and off.
+    """The location set is the same with the guide on and off.
 
-    Regenerated inline rather than compared against a hardcoded count, which would rot the next
-    time a check block is added. The same seed is reused on purpose: generate_early picks the
-    region order and the starting tarot/weapon/curse sets randomly, and those genuinely do
-    change which locations exist - so a fresh seed would fail for the wrong reason.
+    Reuses the seed. A new one rolls a different region order and starting tarot, weapons and
+    curses, which change the locations.
     """
     options = {"archipelago_objective_guide": True}
 

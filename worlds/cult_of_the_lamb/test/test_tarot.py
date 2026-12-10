@@ -1,14 +1,6 @@
-"""Generation tests for the tarot card system.
+"""Tarot cards.
 
-The invariant worth defending is *every card this seed manages has exactly one location*.
-Both ways of breaking it have already shipped once:
-
-- a card with no location at all, which the client withholds while sending nothing - the
-  shop-slot gold sink when ``tarot_shop_checks`` was off;
-- a card whose location was created in one place and dropped in another, which sends a check
-  the multiworld never made - starting cards left in ``tarotCardLocations``.
-
-Neither is visible in a spoiler log, so they're asserted here instead.
+Every card this seed manages has exactly one location, and slot data names only real locations.
 """
 
 from BaseClasses import LocationProgressType
@@ -41,29 +33,23 @@ class TarotTestBase(WorldTestBase):
         return {location.name for location in self.multiworld.get_locations(1)}
 
     def assert_one_location_per_managed_card(self):
-        """Every card in slot data resolves to exactly one location that really exists.
+        """Every managed card has exactly one created location, card or shop. Starting cards have none.
 
-        A managed card is one the client will withhold. If it has no location the player can
-        never be paid for earning it; if it has two, one action pays twice.
-
-        Both sides are checked against the locations the multiworld actually created, not
-        against slot data. ``tarotShopLocations`` is built unconditionally - the client gates
-        on the ``tarotShopChecks`` flag instead - so trusting it here would have let the
-        gold-sink bug through.
+        A managed card is one the client withholds.
+        Checked against the created locations.
+        ``tarotShopLocations`` is built even with shop checks off.
         """
         slot_data = self.world.fill_slot_data()
         names = self.location_names
         starting = {card.internal for card in self.world.starting_tarot_cards}
         shop_locations = shop_location_by_internal()
 
-        # Keys are AP item names ("Tarot Card - The Stray"). The matching location happens to
-        # read the same way, but it is built from the card's in-game name, so derive it from
-        # that rather than from the key.
+        # Location names come from the card's in-game name, not the item-name key.
         location_by_internal = {c.internal: f"Tarot Card - {c.display}" for c in TAROT_CARDS}
 
         for item_name, internal in slot_data["tarotCards"].items():
             if internal in starting:
-                # No location, since it's granted at connect and there's nothing to earn.
+                # Granted at connect. No location.
                 self.assertNotIn(
                     internal, slot_data["tarotCardLocations"], f"{item_name} starts owned"
                 )
@@ -83,11 +69,10 @@ class TarotTestBase(WorldTestBase):
             )
 
     def assert_slot_data_ids_exist(self):
-        """Nothing the client will act on points at a location the multiworld didn't create.
+        """Every slot-data id the client acts on is a created location.
 
-        ``tarotShopLocations`` is only included when shop checks are on, because it's built
-        unconditionally and the client decides whether to use it from the separate
-        ``tarotShopChecks`` flag (ArchipelagoClient.Connection.cs:248).
+        ``tarotShopLocations`` only counts when the ``tarotShopChecks`` flag is on
+        (ArchipelagoClient.Connection (:318)).
         """
         slot_data = self.world.fill_slot_data()
         real = {
@@ -115,8 +100,9 @@ class TestTarotDefaults(TarotTestBase):
         self.assert_one_location_per_managed_card()
 
     def test_postgame_cards_are_left_to_the_game(self):
-        """With a Bishops goal these sit past the win condition. A location the player can't
-        reach fails generation outright, so they're dropped rather than gated."""
+        """Post-game cards stay unmanaged when the goal doesn't reach the post-game.
+
+        An unreachable location would fail generation."""
         managed = set(self.world.fill_slot_data()["tarotCards"].values())
         self.assertEqual(
             managed & POSTGAME_TAROT_CARDS,
@@ -126,8 +112,7 @@ class TestTarotDefaults(TarotTestBase):
         self.assertFalse(self.world.goal_reaches_postgame)
 
     def test_region_cards_live_in_their_region(self):
-        """Real logic instead of an approximated depth band: you cannot meet the knucklebones
-        opponents, or Helob, without that region open."""
+        """Region cards sit in their region. The knucklebones opponents and Helob need it open."""
         for internal, region in REGION_TAROT_CARDS.items():
             card = next(c for c in TAROT_CARDS if c.internal == internal)
             name = f"Tarot Card - {card.display}"
@@ -151,7 +136,7 @@ class TestTarotDefaults(TarotTestBase):
 
 
 class TestTarotShopChecksOff(TarotTestBase):
-    """The gold sink: shop cards kept no location when their slots stopped being checks."""
+    """With shop checks off, shop cards are left to the game."""
 
     options = {"randomize_tarot_cards": 1, "tarot_shop_checks": 0}
 
@@ -191,7 +176,7 @@ class TestTarotWithWoolhaven(TarotTestBase):
         self.assert_slot_data_ids_exist()
 
     def test_woolhaven_cards_are_excluded(self):
-        """Woolhaven cards sit behind chains the logic doesn't model, so none may hold anything that matters."""
+        """Woolhaven card locations are excluded. The logic doesn't model their chains."""
         woolhaven = [
             location for location in self.multiworld.get_locations(1)
             if location_table[location.name].dlc
@@ -203,10 +188,7 @@ class TestTarotWithWoolhaven(TarotTestBase):
 
 
 class TestTarotHeavyWoolhavenSeed(TarotTestBase):
-    """Almost nothing but tarot, so the excluded Woolhaven checks have little filler to draw on.
-
-    Excluded checks only take filler and traps, so the pool must still have enough of those.
-    """
+    """A tarot-only seed still has enough filler and traps for its excluded checks."""
     options = {
         "region_access_order": "vanilla_order",
         "include_woolhaven": 1,
@@ -233,7 +215,7 @@ class TestTarotHeavyWoolhavenSeed(TarotTestBase):
 
 
 class TestTarotWoolhavenPastTheGoal(TarotTestBase):
-    # Two Bishops never opens Woolhaven, so its cards get no location and must not be sent.
+    # Two Bishops never opens Woolhaven. Its cards get no location and must not be sent.
     options = {
         "randomize_tarot_cards": 1,
         "tarot_shop_checks": 1,
@@ -247,7 +229,7 @@ class TestTarotWoolhavenPastTheGoal(TarotTestBase):
 
 
 class TestTarotStartingPoolAny(TarotTestBase):
-    """`any` can draw a shop card as a starting card, which used to strand its shop slot."""
+    """`any` can deal a shop card as a starting card."""
 
     options = {
         "randomize_tarot_cards": 1,
@@ -264,10 +246,9 @@ class TestTarotStartingPoolAny(TarotTestBase):
 
 
 class TestTarotStartingCountWithVanillaPool(TarotTestBase):
-    """vanilla_defaults plus a starting count asks for cards that were never managed.
+    """vanilla_defaults plus a starting count deals nothing.
 
-    The game's 15 are dropped from the pool before any are dealt, so this combination hands
-    out nothing however high the count is set. It is a no-op rather than an error, and
+    The game's 15 are dropped from the pool before any are dealt.
     warn_about_ignored_options says so at generation time.
     """
 

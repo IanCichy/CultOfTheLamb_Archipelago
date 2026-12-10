@@ -1,12 +1,8 @@
-"""Item names carry their category, and every name the client is told about really exists.
+"""Item names carry their category prefix, and every item name in slot data is a real item.
 
-Two guards, both defending against the same failure: a rename applied at some call sites and not
-others. Item names are dict keys in slot data and the C# client matches received items against
-them, so a mismatch doesn't raise anything - the item simply stops applying, in game, silently.
-
-The prefixes exist because a player in another game who receives "Strength from Within" or
-"Kitchen" has no way to tell what they've found. Locations have always read this way, so items
-now match them.
+The client matches received items against slot-data keys by name. A mismatch raises nothing,
+and that item never applies.
+The prefixes tell a player in another game what they found.
 """
 
 import unittest
@@ -15,8 +11,8 @@ from test.bases import WorldTestBase
 
 from ..items import CATEGORY_PREFIXES, DI_POINT, PROGRESSIVE_REGION_ACCESS, item_table
 
-# Slot-data maps whose keys are Archipelago item names. Everything else in slot data is keyed by
-# the game's own internal names, which never carry a prefix.
+# Slot-data maps keyed by Archipelago item names.
+# The rest of slot data is keyed by the game's internal names, with no prefix.
 ITEM_KEYED_SLOT_DATA = (
     "tarotCards",
     "weaponItems",
@@ -32,7 +28,7 @@ ITEM_KEYED_SLOT_DATA = (
 
 
 class TestItemNamePrefixes(unittest.TestCase):
-    """A table test - no world needed."""
+    """Table tests, no world."""
 
     def test_every_prefixable_item_carries_its_prefix(self):
         for name, data in item_table.items():
@@ -46,11 +42,9 @@ class TestItemNamePrefixes(unittest.TestCase):
             )
 
     def test_unprefixed_items_stay_unprefixed(self):
-        """Filler, traps and the region item say what they are already.
+        """Filler, traps, DI_POINT and PROGRESSIVE_REGION_ACCESS carry no prefix.
 
-        Derived from the table rather than naming samples, so renaming a filler item can't
-        quietly stop this from checking anything - which is exactly what a hardcoded
-        "Bundle of Lumber" did when the bundles replaced it.
+        Read from the table, so renaming a filler item can't leave this checking nothing.
         """
         for name in (DI_POINT, PROGRESSIVE_REGION_ACCESS):
             self.assertIn(name, item_table)
@@ -73,11 +67,7 @@ class TestItemNamePrefixes(unittest.TestCase):
 
 
 class TestSlotDataItemNames(WorldTestBase):
-    """Every item name the client is handed has to be a real item.
-
-    This is the join that breaks quietly: the client looks up received item names in these maps,
-    so a key the pool never produces means that item silently does nothing.
-    """
+    """Every key in the item-keyed slot-data maps is a real item name."""
     game = "Cult of the Lamb"
     options = {
         "divine_inspiration_mode": "curated_checks",
@@ -106,5 +96,5 @@ class TestSlotDataItemNames(WorldTestBase):
 
 
 class TestSlotDataItemNamesOtherModes(TestSlotDataItemNames):
-    """The same join, for the mode that uses the per-upgrade item table rather than the bundles."""
+    """The same check for checks_and_techs, which uses per-upgrade items, not bundles."""
     options = dict(TestSlotDataItemNames.options, divine_inspiration_mode="checks_and_techs")

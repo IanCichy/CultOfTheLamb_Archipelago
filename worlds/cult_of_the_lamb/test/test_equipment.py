@@ -1,17 +1,10 @@
-"""Generation tests for the weapon and curse family systems (Sprint 0d).
+"""Weapon and curse families.
 
-Two invariants, both invisible in a spoiler log:
+- Every managed family has exactly one location, and every starting family has none.
+- Every family location is gated on its own item. ``set_depth_rules`` would overwrite that rule
+  if these categories were ever added to it.
 
-- *every managed family has exactly one location, and every starting family has none*. The
-  client filters what the game may offer, so a family with no location is one the player is
-  handed and never paid for; a starting family with a location is a check that can never fire,
-  because it's already equipped before the seed begins.
-- *every family location is gated on its own item*. That's what stops the fill treating twelve
-  checks as free sphere-1 real estate. It is also the one rule here that ``set_depth_rules``
-  would silently destroy if these categories were ever added to it - ``set_rule`` overwrites.
-
-The option axes are independent by design, so the combinations are enumerated rather than
-spot-checked.
+The option axes are independent, so each combination gets a class.
 """
 
 from test.bases import WorldTestBase
@@ -58,11 +51,9 @@ class EquipmentTestBase(WorldTestBase):
                           f"{family.item_name} was never pooled")
 
     def assert_gated_on_own_item(self, prefix, seed_families, starting):
-        """Reaching a family's check requires holding that family's item.
+        """Reaching a family's check needs that family's item.
 
-        Checked by collecting everything *except* that item and confirming the location is
-        still unreachable - which catches a missing rule, where an all-but-one state would
-        wrongly reach it.
+        Collects everything but that item and checks the location is still unreachable.
         """
         held = {e.display for e in starting}
 
@@ -86,8 +77,8 @@ class EquipmentTestBase(WorldTestBase):
         self.assert_families("Curse", CURSES, world.curses, world.starting_curses,
                              bool(world.options.randomize_curses))
 
-        # No assertion that the fill avoided placing a family's item on its own location:
-        # WorldTestBase doesn't run the fill, and the rule above is what guarantees it anyway.
+        # WorldTestBase doesn't run the fill.
+        # The own-item rule keeps a family's item off its own check.
         if world.options.randomize_weapons:
             self.assert_gated_on_own_item("Weapon", world.weapons, world.starting_weapons)
         if world.options.randomize_curses:
@@ -123,7 +114,7 @@ class TestBothOff(EquipmentTestBase):
 
 
 class TestWoolhaven(EquipmentTestBase):
-    """The Flail is the only DLC family, and the only one whose presence is conditional."""
+    """The Flail (Battler's Bludgeon) is the only DLC family."""
     options = {"include_woolhaven": True}
 
     def test_flail_is_in(self):
@@ -141,11 +132,7 @@ class TestNoWoolhaven(EquipmentTestBase):
 
 
 class TestMaximumStarting(EquipmentTestBase):
-    """Clamped, not an error: 7 starting weapons without Woolhaven means all 6 of them.
-
-    The interesting consequence is that the whole block collapses to nothing - no locations,
-    no items - which is a shape create_items has to survive.
-    """
+    """Starting counts clamp. 7 weapons without Woolhaven means all 6, and the block is empty."""
     options = {
         "starting_weapons": 7,
         "starting_curses": 5,
@@ -161,8 +148,7 @@ class TestMaximumStarting(EquipmentTestBase):
 
 
 class TestMinimumStarting(EquipmentTestBase):
-    """1 is the floor on purpose - with nothing granted, every weapon podium in the game
-    would have nothing to put on it, and the game's own selection ends in ``list[0]``."""
+    """1 of each is the floor. With none, the game's podium selection ends in ``list[0]``."""
     options = {"starting_weapons": 1, "starting_curses": 1}
 
     def test_one_each(self):
@@ -172,8 +158,7 @@ class TestMinimumStarting(EquipmentTestBase):
 
 
 class TestAllUnlockedRegions(EquipmentTestBase):
-    """The family rules live outside the ``regions_are_gated`` branch, so they must still
-    apply in a seed with no region gating at all - unlike the depth bands."""
+    """The family rules still apply with all_unlocked, unlike the depth bands."""
     options = {"region_access_order": "all_unlocked"}
 
     def test_still_gated(self):
@@ -181,9 +166,7 @@ class TestAllUnlockedRegions(EquipmentTestBase):
 
 
 class TestLegendaryWithoutWoolhaven(EquipmentTestBase):
-    """The one hard rule on Legendaries: they're DLC content, so the option is forced off
-    without it however loudly the YAML asks. Otherwise the client would be told to offer
-    weapons the player doesn't own."""
+    """Legendaries are DLC, so the option is forced off without Woolhaven."""
     options = {"legendary_weapons": "always", "include_woolhaven": False}
 
     def test_forced_off(self):
@@ -202,15 +185,13 @@ class TestLegendaryWithWoolhaven(EquipmentTestBase):
         )
 
     def test_adds_no_items_or_locations(self):
-        """Legendaries are a gameplay modifier, not a randomization axis - no check, no item,
-        so turning this on must not change the seed's shape at all."""
+        """Legendaries add no check and no item."""
         self.assertFalse([n for n in self.location_names if "Legendary" in n])
         self.assertFalse([n for n in self.item_names if "Legendary" in n])
 
 
 class TestLegendaryWithoutWeaponRandomization(EquipmentTestBase):
-    """The two options are independent: Legendaries work with randomize_weapons off, which is
-    why the client registers the weapon service for either one."""
+    """Legendaries work with randomize_weapons off."""
     options = {
         "legendary_weapons": "rare",
         "include_woolhaven": True,
@@ -224,10 +205,9 @@ class TestLegendaryWithoutWeaponRandomization(EquipmentTestBase):
 
 
 class TestSlotData(EquipmentTestBase):
-    """Slot data has to agree with the locations that were actually created.
+    """Slot data ids match the locations that were created.
 
-    The client sends a check for any family in ``weaponLocations``/``curseLocations``, so an
-    id in there without a matching location is a check the multiworld never made.
+    The client sends a check for any family in ``weaponLocations``/``curseLocations``.
     """
     options = {"randomize_weapons": True, "randomize_curses": True}
 

@@ -2,10 +2,9 @@ from test.bases import WorldTestBase
 
 
 class CultOfTheLambTestBase(WorldTestBase):
-    """Shared base for this world's tests.
+    """Shared base for this world's tests, with location_names and item_names.
 
-    Carries the two accessors every test file otherwise re-declares. Most files still subclass
-    WorldTestBase directly and keep their own copies; new tests should use this instead.
+    New tests should use this. Most older files still subclass WorldTestBase directly.
     """
     game = "Cult of the Lamb"
 

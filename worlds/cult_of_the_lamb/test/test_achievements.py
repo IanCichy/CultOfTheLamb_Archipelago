@@ -1,9 +1,4 @@
-"""Achievement toggle.
-
-Default off. A seed that hands you content you did not earn should not also hand you the
-achievements for it. Asserted on the wire value rather than the option object, since the client
-matches this key by string.
-"""
+"""allow_achievements: off by default, sent in slot data, and adds no items or locations."""
 
 from test.bases import WorldTestBase
 
@@ -19,7 +14,7 @@ class TestAllowAchievements(AchievementTestBase):
         self.assertEqual(self.multiworld.worlds[1].fill_slot_data()["allowAchievements"], 0)
 
     def test_creates_no_locations_or_items(self):
-        # Purely a client behavior, so it must not disturb the pool either way.
+        # Client-side only. No achievement items or locations.
         self.assertEqual(
             [item.name for item in self.multiworld.itempool if "chievement" in item.name], [])
         self.assertEqual(

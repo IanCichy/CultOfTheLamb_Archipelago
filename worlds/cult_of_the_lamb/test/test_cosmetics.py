@@ -1,9 +1,7 @@
-"""Tests for decorations: unlock_all and follower_forms: unlock_all.
+"""decorations: unlock_all and follower_forms: unlock_all.
 
-The decoration failure is a duplicate rather than a crash. If the two techs are granted at
-connect but their items stay in the pool, the seed still generates and still beats, and the
-only symptom is the player receiving a decoration unlock they already hold. So the pool is
-asserted in every Divine Inspiration mode, because each mode builds it differently.
+unlock_all grants the two decoration techs at connect, so their items leave the pool.
+Checked in every Divine Inspiration mode, since each one builds the pool differently.
 """
 
 from test.bases import WorldTestBase
@@ -22,8 +20,9 @@ class CosmeticTestBase(WorldTestBase):
     game = "Cult of the Lamb"
 
     def pool_names(self):
-        """A method, not a property. WorldTestBase.tearDown getattrs every attribute, which
-        would fire a property after the multiworld is gone."""
+        """A method, not a property.
+
+        WorldTestBase.tearDown reads every attribute after the multiworld is gone."""
         return [item.name for item in self.multiworld.itempool]
 
 
@@ -31,7 +30,7 @@ class TestTheTableMatchesTheTree(CosmeticTestBase):
     options = {}
 
     def test_both_techs_are_real_upgrades(self):
-        """A typo here would grant nothing and remove nothing, in silence."""
+        """Each decoration tech is a real Divine Inspiration upgrade."""
         known = {u.internal for u in DIVINE_INSPIRATION}
         for internal in DECORATION_UPGRADES:
             self.assertIn(internal, known)
@@ -54,11 +53,7 @@ class _UnlockAllMixin:
         self.assertEqual(sorted(granted), sorted(DECORATION_UPGRADES))
 
     def test_slot_data_asks_the_client_to_sweep_the_rest(self):
-        """The techs cover fifteen decorations; this key covers the other two hundred.
-
-        Asserted separately from the tech list because they are different mechanisms, and the
-        techs alone leave most decorations locked.
-        """
+        """Slot data asks the client to unlock the decorations the techs don't cover."""
         self.assertEqual(self.multiworld.worlds[1].fill_slot_data()["decorations"], 1)
 
 
@@ -107,7 +102,7 @@ class TestUnchangedCurated(_UnchangedMixin, CosmeticTestBase):
 
 
 class TestFollowerForms(CosmeticTestBase):
-    """Cosmetic and client-side, so the only contract here is the slot-data key."""
+    """Client-side only. The slot-data key is the whole contract."""
     options = {"follower_forms": "unlock_all"}
 
     def test_slot_data_says_unlock(self):

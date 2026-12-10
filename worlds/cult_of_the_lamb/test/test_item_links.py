@@ -1,7 +1,6 @@
 """Item links with replacement ask the link's group world for filler.
 
-A group world never runs generate_early. weighted_filler used to be set there, so a seed where
-two Cult of the Lamb players shared a link with replacement failed to generate (GitHub issue #6).
+A group world never runs generate_early, so weighted_filler lives on the class.
 """
 import unittest
 
@@ -14,7 +13,7 @@ GAME = "Cult of the Lamb"
 
 
 class TestGroupWorldCanMakeFiller(unittest.TestCase):
-    """The narrow regression: a group world must be able to produce filler."""
+    """A group world can make filler."""
 
     def test_create_group_world_makes_filler(self):
         multiworld = setup_multiworld(CultOfTheLambWorld, steps=())
@@ -25,8 +24,7 @@ class TestGroupWorldCanMakeFiller(unittest.TestCase):
 
         self.assertIsNotNone(item)
 
-        # Traps count. get_filler_item_name rolls trap_percentage first and returns a trap on a
-        # hit, so asserting on weighted_filler alone failed about one run in five.
+        # Traps count. get_filler_item_name returns a trap at the trap_percentage chance.
         self.assertIn(item.name, list(CultOfTheLambWorld.weighted_filler) + list(trap_table))
 
     def test_weighted_filler_is_on_the_class(self):

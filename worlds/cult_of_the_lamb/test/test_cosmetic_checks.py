@@ -1,9 +1,7 @@
 """Follower form and decoration checks.
 
-Each region's pool becomes numbered checks, paid for by cosmetic items. The things that can go
-wrong without a crash: a check in the wrong region (wrong logic), slot data naming an id the seed
-never made (a check the client sends into nothing), and checks_plus_free handing out what the
-checks count (every check fires at connect).
+Each region's pool becomes numbered checks, paid for by cosmetic items.
+Covers check regions, slot-data ids and checks_plus_free.
 """
 
 import unittest
@@ -126,12 +124,12 @@ class TestPlainChecksKeepTheTechs(CosmeticChecksBase):
 
 
 class TestTrackerRestoresTheOptions(unittest.TestCase):
-    """The options decide which locations exist, so UT has to bring them back from slot data."""
+    """UT restores the cosmetic options from slot data and gets the same locations."""
 
     def test_locations_match(self):
         options = dict(ROLLING_OPTIONS, follower_forms="checks", decorations="checks_plus_free")
         original = build(options, seed=4)
-        # Built from defaults, so only slot data can put the checks back.
+        # Built from defaults. Only slot data can put the checks back.
         tracker = build(ROLLING_OPTIONS, seed=666, passthrough=world_of(original).fill_slot_data())
         self.assertEqual({location.name for location in tracker.get_locations(1)},
                          {location.name for location in original.get_locations(1)})

@@ -1,8 +1,4 @@
-"""Tests for building checks gated on the tech that unlocks each building.
-
-The failure this defends against is the tracker saying "in logic" for a building the player
-cannot place yet, because the rule asked for region progress rather than for the tech.
-"""
+"""Building checks are gated on the tech that unlocks each building, not on region progress."""
 
 from BaseClasses import CollectionState
 from test.bases import WorldTestBase
@@ -19,7 +15,7 @@ class BuildingTechTestBase(WorldTestBase):
 
 
 class _TechGateMixin:
-    """Shared by both modes that hand out techs as items."""
+    """Tests for both modes that hand out techs as items."""
 
     def test_every_gated_building_has_a_tech_item(self):
         world = self.multiworld.worlds[1]
@@ -86,7 +82,7 @@ class TestCurated(_TechGateMixin, BuildingTechTestBase):
 
 
 class TestPlayerPicksTechs(BuildingTechTestBase):
-    """checks_only: no tech items exist, so the depth bands stay and nothing is reclassified."""
+    """checks_only has no tech items, so buildings keep their depth bands."""
     curated = False
     options = {"building_checks": True, "divine_inspiration_mode": "checks_only"}
 
@@ -104,7 +100,7 @@ class _MaterialRegionMixin:
 
         for building in BUILDINGS:
             region = building.material_region
-            # The free region is always open, so there is nothing to withhold
+            # The free region is always open. Nothing to withhold
             if not region or region == world.region_order[0]:
                 continue
 
@@ -146,7 +142,7 @@ class TestMaterialsWithBands(_MaterialRegionMixin, BuildingTechTestBase):
         "region_access_order": "randomized",
     }
 
-    # WorldTestBase ignores a seed attribute, so it has to be passed in here
+    # WorldTestBase ignores a seed attribute. Passed in here instead
     def world_setup(self, seed=None):
         super().world_setup(self.seed)
 

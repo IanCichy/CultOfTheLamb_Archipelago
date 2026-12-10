@@ -1,20 +1,11 @@
-"""Generation tests for the Divine Inspiration tree (Sprint 0e).
+"""Divine Inspiration tree.
 
-The block is 69 sequential locations whose *items* change per mode while the locations don't.
-That asymmetry is the thing worth defending, and it's what these assert:
-
-- every mode creates the same 69 locations (or none, when off);
-- the item pool matches the mode exactly - one name many times, or many names once, or nothing;
-- the items are *not* progression and carry no rules, because the checks fire on filling the
-  Devotion meter and nothing this world hands out makes that faster.
-
-That last one is the easy thing to get wrong. An earlier version gated "Divine Inspiration N" on
-holding N items, which was true when the check fired on *spending* a point and became a lie the
-moment it moved to *earning* one. A stale rule there would be invisible in a spoiler and would
-poison every other player's sphere math.
-
-The shuffle axis is asserted to be *logic-neutral*: it rearranges tiers in-game, and because the
-tier gate is a count rather than a prerequisite chain it must not move a single item or location.
+The block is 69 locations whose items change per mode. These check that:
+- each mode creates the same 69 locations (none when off, the option's count when curated);
+- the item pool matches the mode;
+- outside curated_checks only the building techs are progression. The checks fire on
+  filling the Devotion meter, and no item makes that faster;
+- the shuffle moves no item or location.
 """
 
 import unittest
@@ -30,8 +21,7 @@ from ..locations import DIVINE_INSPIRATION_COUNT
 from ..options import DivineInspirationChecks
 from ..rules import PROGRESSIVE_CULT
 
-# PROGRESSIVE_CULT comes from rules.py rather than being rebuilt here: the whole point of these
-# tests is that the rule and the pool name the same item, which a local copy would paper over.
+# PROGRESSIVE_CULT comes from rules.py. The rule and the pool must name the same item.
 PROGRESSIVE_SHRINE_FLAME = ap_item_name("DivineInspiration", "Progressive Shrine Flame")
 PROGRESSIVE_RESOURCE_PRODUCTION = ap_item_name("DivineInspiration", "Resource Production")
 REFINING = ap_item_name("DivineInspiration", "Refining")
@@ -58,13 +48,9 @@ class DITestBase(WorldTestBase):
             self.assertIn(f"Divine Inspiration {n}", self.location_names)
 
     def assert_items_are_not_gates(self, item_names):
-        """No Divine Inspiration location may depend on a Divine Inspiration item.
+        """No Divine Inspiration location needs any of these items.
 
-        The checks come from filling the Devotion meter, which no item affects, so any such
-        dependency is a leftover from the old spend-based trigger and a lie to the fill.
-
-        Probed by stripping every one of these items out of an otherwise-complete state: if a
-        location still can't be reached, something is gating on them.
+        Removes them from an all-items state and checks the locations are still reachable.
         """
         state = self.multiworld.get_all_state()
         for name in item_names:
@@ -80,7 +66,7 @@ class DITestBase(WorldTestBase):
             )
 
     def assert_items_are_useful_not_progression(self, item_names):
-        """Only rule-referenced items should be progression; none of these are referenced."""
+        """None of these are progression. No rule names them."""
         for name in set(item_names):
             item = self.world.create_item(name)
             self.assertFalse(
@@ -101,8 +87,7 @@ class TestOff(DITestBase):
 
 
 class TestChecksOnly(DITestBase):
-    """The player keeps their own ability points, so this adds checks and no items - and
-    therefore no logical length. The depth bands are all this block gets."""
+    """checks_only: checks but no items. The player spends their own points."""
     options = {"divine_inspiration_mode": "checks_only"}
 
     def test_locations_without_items(self):
@@ -123,7 +108,7 @@ class TestChecksAndPoints(DITestBase):
         self.assertEqual(
             sum(1 for n in self.item_names if n == DI_POINT), DIVINE_INSPIRATION_COUNT)
 
-        # The techs themselves are the player's choice in this mode, so none are items.
+        # The player picks the techs in this mode. None are items.
         for upgrade in DIVINE_INSPIRATION:
             self.assertNotIn(upgrade.item_name, self.item_names)
 
@@ -133,8 +118,7 @@ class TestChecksAndPoints(DITestBase):
 
 
 class TestChecksAndTechs(DITestBase):
-    """Many item names, one copy each - and the only mode where the multiworld knows which
-    upgrades the player actually holds."""
+    """checks_and_techs: one item per upgrade, none for the five free ones."""
     options = {"divine_inspiration_mode": "checks_and_techs"}
 
     def test_tech_items(self):
@@ -143,7 +127,7 @@ class TestChecksAndTechs(DITestBase):
         self.assertNotIn(DI_POINT, pool)
 
         for upgrade in DIVINE_INSPIRATION:
-            # The five the cult can't run without are granted on connect, so they are not items
+            # The five free upgrades are granted on connect, not pooled
             expected = 0 if upgrade.internal in DI_FREE_UPGRADES else 1
             self.assertEqual(sum(1 for n in pool if n == upgrade.item_name), expected,
                              f"{upgrade.item_name} should appear exactly {expected} time(s)")
@@ -152,15 +136,14 @@ class TestChecksAndTechs(DITestBase):
         names = [u.item_name for u in DIVINE_INSPIRATION]
         self.assert_items_are_not_gates(names)
 
-        # A building check's rule names its tech, so those are progression on purpose
+        # A building check's rule names its tech. Those techs are progression
         # (test_building_techs.py covers them).
         self.assert_items_are_useful_not_progression(
             [n for n in names if n not in self.world.building_tech_items])
 
 
 class TestShuffleIsLogicNeutral(DITestBase):
-    """The shuffle rearranges tiers client-side. Because the tier gate is a count and not a
-    prerequisite chain, it must not change what Archipelago places or requires."""
+    """The shuffle rearranges tiers client-side and changes no item or rule."""
     options = {"divine_inspiration_mode": "checks_and_techs",
                "divine_inspiration_shuffle": "true_random"}
 
@@ -176,8 +159,7 @@ class TestShuffleIsLogicNeutral(DITestBase):
 
 
 class TestAllUnlockedRegions(DITestBase):
-    """With no region gating there are no region access items, so set_depth_rules
-    never runs and this block carries no rules at all. Everything must still generate."""
+    """all_unlocked skips set_depth_rules. The block has no rules and still generates."""
     options = {"divine_inspiration_mode": "checks_and_techs",
                "region_access_order": "all_unlocked"}
 
@@ -198,7 +180,7 @@ class TestSlotData(DITestBase):
             self.multiworld.get_location("Divine Inspiration 1", 1).address,
         )
 
-        # Contiguity is the contract: the client turns a count of unlocks into base + N - 1.
+        # Ids are contiguous. The client sends base + N - 1 for N unlocks.
         last = self.multiworld.get_location(
             f"Divine Inspiration {DIVINE_INSPIRATION_COUNT}", 1).address
         self.assertEqual(
@@ -211,18 +193,17 @@ class TestSlotData(DITestBase):
             self.assertEqual(mapping[upgrade.item_name], upgrade.internal)
 
     def test_thresholds(self):
-        """Read off a live F4 dump, not guessed - a wrong threshold would silently mis-shape
-        every shuffled tree the client builds."""
+        """The game's tier thresholds, read from an F4 dump."""
         self.assertEqual(
             self.world.fill_slot_data()["divineInspirationTierThresholds"], [0, 4, 10, 20, 25])
 
     def test_devotion_cap_reaches_slot_data(self):
-        """70, lowered from 100 after a play session reached only 22 of the 69 points."""
+        """The default cap of 70 reaches slot data."""
         self.assertEqual(self.world.fill_slot_data()["divineInspirationDevotionCap"], 70)
 
 
 class TestDevotionCapOff(DITestBase):
-    """0 means "leave the game's economy alone" - the client skips the clamp entirely."""
+    """0 leaves the game's economy alone. The client skips the clamp."""
     options = {"divine_inspiration_devotion_cap": 0}
 
     def test_zero_passes_through(self):
@@ -233,16 +214,14 @@ class TestDevotionCapOff(DITestBase):
 # curated_checks
 # ---------------------------------------------------------------------------
 #
-# The regrouped block: the same 69 upgrades as 38 items, a shorter location list, five upgrades
-# free from the start, and, uniquely in this world, a Divine Inspiration item that is
-# progression and does gate its own block.
+# The regrouped block: the 69 upgrades as 38 items, a shorter location list and five free upgrades.
+# Its Progressive Cult item is progression and gates the block's deeper checks.
 
 
 class TestCuratedTablesCoverEverything(unittest.TestCase):
-    """No world needed: this is the table itself, and it's the test that catches a typo.
+    """Table tests, no world. The curated tables claim every upgrade exactly once.
 
-    A misspelled internal name wouldn't fail generation - it would produce an upgrade that
-    silently never unlocks, discovered in game, hours in.
+    A misspelled internal name still generates, and that upgrade never unlocks in game.
     """
 
     def test_every_upgrade_claimed_exactly_once(self):
@@ -257,13 +236,10 @@ class TestCuratedTablesCoverEverything(unittest.TestCase):
         self.assertEqual(len(claimed), DIVINE_INSPIRATION_COUNT)
 
     def test_block_may_be_shorter_than_its_own_item_count(self):
-        """The floor is deliberately well below the item count.
+        """The option's floor is below the curated item count.
 
-        An earlier version pinned range_start to the item count, on the assumption that a block
-        can't have fewer locations than the items belonging to it. That's false: items go into
-        the world's general pool, not onto their own block, and this world has ~77 location-only
-        checks (buildings, followers, broom, snail shrines, bosses) that otherwise just absorb
-        filler. A short block trades that filler for real unlocks.
+        Items go into the general pool, not onto their own block. Location-only checks elsewhere
+        (buildings, followers, broom, snail shrines, bosses) take them in place of filler.
         """
         self.assertLess(DivineInspirationChecks.range_start, len(DI_CURATED_ITEM_NAMES))
 
@@ -274,7 +250,7 @@ class TestCuratedTablesCoverEverything(unittest.TestCase):
                 len(group.upgrades))
 
     def test_singles_reuse_existing_item_names(self):
-        """They deliberately share DIVINE_INSPIRATION's ids rather than minting new ones."""
+        """Singles reuse DIVINE_INSPIRATION's item names and ids."""
         for display in DI_CURATED_SINGLES:
             self.assertIn(display, DI_INTERNAL_BY_DISPLAY)
 
@@ -306,15 +282,16 @@ class TestCuratedChecks(DITestBase):
                              f"{name} should appear {expected} time(s)")
 
     def test_free_upgrades_are_not_items(self):
-        """They're granted on connect, so an item for one would be a wasted check."""
+        """The free upgrades are granted on connect, so none are items."""
         free_displays = {
             u.item_name for u in DIVINE_INSPIRATION if u.internal in DI_FREE_UPGRADES}
         for display in free_displays:
             self.assertNotIn(display, self.item_names)
 
     def test_progressive_cult_is_progression(self):
-        """rules.py names it. An item named by a rule that isn't progression is ignored by the
-        fill's state sweep, which would quietly make those locations unreachable."""
+        """Progressive Cult is progression. rules.py names it.
+
+        The fill's state sweep ignores non-progression items. Its locations would be unreachable."""
         self.assertTrue(self.world.create_item(PROGRESSIVE_CULT).advancement)
 
     def test_shrine_flame_is_not_progression(self):
@@ -322,7 +299,7 @@ class TestCuratedChecks(DITestBase):
         self.assertFalse(self.world.create_item(PROGRESSIVE_SHRINE_FLAME).advancement)
 
     def test_deeper_checks_need_progressive_cult(self):
-        """The rate-limiter on this whole block can't legally be the last thing you find."""
+        """The deepest checks need Progressive Cult, so it can't be the last item found."""
         state = self.multiworld.get_all_state()
         for _ in range(3):
             state.remove(self.world.create_item(PROGRESSIVE_CULT))
@@ -339,8 +316,7 @@ class TestCuratedChecks(DITestBase):
         )
 
     def test_no_excluded_tail(self):
-        """The block brings no filler of its own: 38 items against a 30-location default, so
-        excluding the deepest quarter would overdraw the seed."""
+        """No curated location is excluded. The block brings 38 items for 30 default locations."""
         for n in range(1, DivineInspirationChecks.default + 1):
             location = self.multiworld.get_location(f"Divine Inspiration {n}", 1)
             self.assertNotEqual(location.progress_type, LocationProgressType.EXCLUDED)
@@ -384,8 +360,7 @@ class TestCuratedChecks(DITestBase):
 class TestCuratedEarlyItems(DITestBase):
     """Resource Production and Refining are pinned to sphere 1.
 
-    Without passive lumber and stone, and without the only source of planks and bricks, the base
-    economy has no floor - so these two aren't allowed to arrive late.
+    One gives passive lumber and stone. The other is the only source of planks and bricks.
     """
     options = {"divine_inspiration_mode": "curated_checks"}
 
@@ -396,10 +371,9 @@ class TestCuratedEarlyItems(DITestBase):
 
 
 class TestCuratedShortestBlock(DITestBase):
-    """5 checks, 38 items: the extreme case, where nearly every unlock is found elsewhere.
+    """The shortest block, 5 checks for 38 items.
 
-    The quartile rules still have to divide sensibly at this length - band_size floors to 1 - and
-    the full item set still has to be pooled.
+    Every item is still pooled and the Cult gate still divides the block.
     """
     options = {"divine_inspiration_mode": "curated_checks",
                "divine_inspiration_checks": DivineInspirationChecks.range_start}
@@ -434,13 +408,9 @@ class TestCuratedLongestBlock(DITestBase):
 
 
 class TestCuratedRulesSurviveAllUnlocked(DITestBase):
-    """The Cult gate is not a depth band and must not be skipped with the bands.
+    """The Cult gate still applies with all_unlocked, where the depth bands are skipped.
 
-    Depth bands only apply when region access is randomized, because otherwise no Progressive
-    Bishop's Domain items exist and every band past the first would be genuinely unreachable.
-    Progressive Cult has no such dependency - it exists in every curated seed - so the rule holds
-    here too. This was wrong in the first implementation, which nested the call inside the banded
-    block and silently dropped the gate for all_unlocked seeds.
+    Depth bands need region access items. Progressive Cult exists in every curated seed.
     """
     options = {"divine_inspiration_mode": "curated_checks",
                "region_access_order": "all_unlocked"}
@@ -457,7 +427,7 @@ class TestCuratedRulesSurviveAllUnlocked(DITestBase):
 
 
 class TestOtherModesIgnoreTheCheckCount(DITestBase):
-    """The pure-addition guard: the new option must not shorten an existing mode's block."""
+    """divine_inspiration_checks doesn't shorten the other modes' blocks."""
     options = {"divine_inspiration_mode": "checks_and_techs",
                "divine_inspiration_checks": 38}
 
@@ -466,10 +436,10 @@ class TestOtherModesIgnoreTheCheckCount(DITestBase):
         self.assertEqual(
             self.world.fill_slot_data()["divineInspirationLocationCount"],
             DIVINE_INSPIRATION_COUNT)
-        # And the curated-only slot data stays empty rather than confusing the client.
+        # The curated-only slot data stays empty.
         slot_data = self.world.fill_slot_data()
         self.assertEqual(slot_data["divineInspirationBundles"], {})
         self.assertEqual(slot_data["divineInspirationProgressive"], {})
-        # Both granting modes free the same five, so this one is not curated-only
+        # Both granting modes free the same five. Not curated-only
         self.assertEqual(sorted(slot_data["divineInspirationFreeUpgrades"]),
                          sorted(DI_FREE_UPGRADES))

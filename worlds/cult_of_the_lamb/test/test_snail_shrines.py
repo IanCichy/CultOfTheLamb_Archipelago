@@ -1,8 +1,8 @@
 """Snail Shrine N is the Nth shrine lit, so it needs Anura for Shells and N reachable shrines.
 
 One shrine sits at the Lonely Shack and one in each region's hub. With Anura open that makes two,
-and each other open region adds one. These walk a seed through its region unlocks and check the
-reachable count at every step, in a seed where Anura is free and one where it opens last.
+and each other open region adds one. These walk seeds through their region unlocks and check the
+reachable count at each step.
 """
 
 from BaseClasses import CollectionState
@@ -57,7 +57,7 @@ class TestSnailAllUnlocked(SnailTestBase):
 
 
 class TestSnailProgressive(SnailTestBase):
-    # The same walk with the progressive item, so both kinds of region access are covered.
+    # The same walk with the progressive item. Covers both kinds of region access.
     options = {"snail_shrine_checks": True, "region_access_order": "randomized",
                "region_access_items": "progressive"}
 
