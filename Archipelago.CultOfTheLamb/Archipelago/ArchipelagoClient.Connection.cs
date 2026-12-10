@@ -260,6 +260,10 @@ public partial class ArchipelagoClient
         };
         Log.LogInfo($"[AP] Goal: {goalText}.");
 
+        // Seeds from before the option keep the game's own 20.
+        Patches.NarinderRitualPatch.RequiredFollowers = (int)SlotData.GetLong(successResult.SlotData, "narinderRitualFollowers", 20);
+        Log.LogInfo($"[AP] The ritual before Narinder needs {Patches.NarinderRitualPatch.RequiredFollowers} Follower(s).");
+
         ConnectedPlayerName = session.Players.GetPlayerName(session.ConnectionInfo.Slot);
 
         session.MessageLog.OnMessageReceived += Session_OnMessageReceived;
@@ -567,6 +571,7 @@ public partial class ArchipelagoClient
             ArchipelagoConsoleCommand_OnArchipelagoReconnectCommandCalled;
 
         Patches.AchievementSuppression.Reset();
+        Patches.NarinderRitualPatch.RequiredFollowers = 20;
 
         LocationCheckService = Drop(LocationCheckService);
         RegionUnlockService = Drop(RegionUnlockService);

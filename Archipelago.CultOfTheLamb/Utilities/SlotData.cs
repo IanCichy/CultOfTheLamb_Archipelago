@@ -11,8 +11,9 @@ internal static class SlotData
     internal static bool GetBool(IReadOnlyDictionary<string, object> slotData, string key) =>
         slotData.TryGetValue(key, out var value) && Convert.ToBoolean(value);
 
-    internal static long GetLong(IReadOnlyDictionary<string, object> slotData, string key) =>
-        slotData.TryGetValue(key, out var value) ? Convert.ToInt64(value) : 0L;
+    internal static long GetLong(
+        IReadOnlyDictionary<string, object> slotData, string key, long fallback = 0L) =>
+        slotData.TryGetValue(key, out var value) ? Convert.ToInt64(value) : fallback;
 
     internal static float GetFloat(IReadOnlyDictionary<string, object> slotData, string key) =>
         slotData.TryGetValue(key, out var value) ? Convert.ToSingle(value) : 0f;

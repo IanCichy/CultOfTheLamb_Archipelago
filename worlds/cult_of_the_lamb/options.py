@@ -34,6 +34,19 @@ class RequiredCount(Range):
     default = 4
 
 
+class NarinderRitualFollowers(Range):
+    """How many Followers the ritual before Narinder needs, on the Narinder and Early Narinder
+    goals.
+
+    The base game asks for 20 Followers at the end of the final dungeon before it lets you fight
+    Narinder. Archipelago doesn't count Followers in logic, so the default halves that to 10. Set
+    0 to remove the wall, or 20 for the base game's requirement."""
+    display_name = "Narinder Ritual Followers"
+    range_start = 0
+    range_end = 20
+    default = 10
+
+
 class ArchipelagoObjectiveGuide(Toggle):
     """Add an Archipelago checklist to the in-game quest log.
 
@@ -586,6 +599,7 @@ class DeathLinkAmnesty(Range):
 class CultOfTheLambOptions(PerGameCommonOptions):
     goal: Goal
     required_count: RequiredCount
+    narinder_ritual_followers: NarinderRitualFollowers
     archipelago_objective_guide: ArchipelagoObjectiveGuide
     objective_guide_pinning: ObjectiveGuidePinning
     vanilla_follower_quests: VanillaFollowerQuests

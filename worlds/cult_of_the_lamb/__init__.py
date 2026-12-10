@@ -218,6 +218,7 @@ class CultOfTheLambWorld(World):
         opts = self.options
         opts.goal.value = sd["goal"]
         opts.required_count.value = sd["requiredCount"]
+        opts.narinder_ritual_followers.value = sd.get("narinderRitualFollowers", 20)
         opts.include_woolhaven.value = int(sd["includeWoolhaven"])
         opts.randomize_sermon_upgrades.value = int(sd["randomizeSermonUpgrades"])
         opts.follower_milestone_checks.value = int(sd["followerMilestoneChecks"])
@@ -695,6 +696,8 @@ class CultOfTheLambWorld(World):
 
             "goal": self.options.goal.value,
             "requiredCount": self.options.required_count.value,
+            # Missing on older seeds, where the client leaves the ritual's 20 alone
+            "narinderRitualFollowers": self.options.narinder_ritual_followers.value,
 
             # The client adds the DeathLink tag after login when this is not off, so a client that
             # ignores these keys never joins the pool. Cooldown and faith loss only matter while

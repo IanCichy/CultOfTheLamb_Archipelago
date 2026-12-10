@@ -29,23 +29,28 @@ internal static class DungeonDoorFollowerGatePatch
 [HarmonyPatch(typeof(Interaction_DeathCatRitual))]
 internal static class DeathCatRitualFollowerGatePatch
 {
+    // Priority.Last runs these after NarinderRitualPatch's prefixes, so 0 wins while the key is on.
     [HarmonyPatch("GetLabel")]
     [HarmonyPrefix]
-    private static void BeforeLabel(Interaction_DeathCatRitual __instance) => Zero(__instance);
+    [HarmonyPriority(Priority.Last)]
+    private static void BeforeLabel(ref int ___TargetFollowerCount)
+    {
+        if (FollowerGateBypassPatch.Enabled)
+        {
+            ___TargetFollowerCount = 0;
+        }
+    }
 
     [HarmonyPatch("OnInteract")]
     [HarmonyPrefix]
-    private static void BeforeInteract(Interaction_DeathCatRitual __instance) => Zero(__instance);
-
-    private static void Zero(Interaction_DeathCatRitual instance)
+    [HarmonyPriority(Priority.Last)]
+    private static void BeforeInteract(ref int ___TargetFollowerCount, ref bool ___EnoughFollowers)
     {
-        if (!FollowerGateBypassPatch.Enabled || instance == null)
+        if (FollowerGateBypassPatch.Enabled)
         {
-            return;
+            ___TargetFollowerCount = 0;
+            ___EnoughFollowers = true;
         }
-
-        Traverse.Create(instance).Field("TargetFollowerCount").SetValue(0);
-        Traverse.Create(instance).Field("EnoughFollowers").SetValue(true);
     }
 }
 #endif

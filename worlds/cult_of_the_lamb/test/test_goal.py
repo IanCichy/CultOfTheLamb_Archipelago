@@ -274,3 +274,19 @@ class TestGoalValuesUnchanged(GoalTestBase):
         self.assertEqual(Goal.option_witnesses, 1)
         self.assertEqual(Goal.option_narinder, 2)
         self.assertEqual(Goal.option_early_narinder, 3)
+
+
+class TestNarinderRitualFollowersDefault(CultOfTheLambTestBase):
+    options = {"goal": "narinder"}
+
+    def test_ritual_halves_the_followers_by_default(self):
+        slot_data = self.multiworld.worlds[1].fill_slot_data()
+        self.assertEqual(slot_data["narinderRitualFollowers"], 10)
+
+
+class TestNarinderRitualFollowersVanilla(CultOfTheLambTestBase):
+    options = {"goal": "early_narinder", "narinder_ritual_followers": 20}
+
+    def test_vanilla_count_reaches_the_client(self):
+        slot_data = self.multiworld.worlds[1].fill_slot_data()
+        self.assertEqual(slot_data["narinderRitualFollowers"], 20)
