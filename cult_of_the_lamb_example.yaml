@@ -27,8 +27,8 @@ Cult of the Lamb:
   # early_narinder it is how many Bishops are required before Narinder.
   required_count: 4
 
-  # Followers the ritual before Narinder needs, on the narinder and early_narinder goals (0-20).
-  # The base game wants 20. Followers aren't part of the logic, so the default halves it.
+  # How many Followers the portal before Narinder needs to open (0-20).
+  # The vanilla game requires 20 Followers.
   narinder_ritual_followers: 10
 
   # ---------------------------------------------------------------------------

@@ -35,12 +35,8 @@ class RequiredCount(Range):
 
 
 class NarinderRitualFollowers(Range):
-    """How many Followers the ritual before Narinder needs, on the Narinder and Early Narinder
-    goals.
-
-    The base game asks for 20 Followers at the end of the final dungeon before it lets you fight
-    Narinder. Archipelago doesn't count Followers in logic, so the default halves that to 10. Set
-    0 to remove the wall, or 20 for the base game's requirement."""
+    """How many Followers the portal before Narinder needs to open.
+    The vanilla game requires 20 Followers."""
     display_name = "Narinder Ritual Followers"
     range_start = 0
     range_end = 20
