@@ -4,8 +4,8 @@ using UnityEngine.SceneManagement;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// Debug only. Logs game events as you play, so a play-through of new content becomes a list of
-// candidate checks. Events only, no patches, so it can't change what it watches.
+// Debug only. Logs game events as you play, to find candidate checks in new content.
+// Events only, no patches.
 internal static class WorldSurvey
 {
     private static bool registered;
@@ -99,7 +99,6 @@ internal static class WorldSurvey
         }
         catch (Exception)
         {
-            // Never let logging break a game event
         }
     }
 }

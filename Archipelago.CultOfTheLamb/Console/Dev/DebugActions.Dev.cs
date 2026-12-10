@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// The dev-only debug keys, built only with AP_DEBUG_KEYS. Each tests one feature against the
-// real game API (DcplIdx 4b) before it moves into a Service driven by AP items.
+// The dev-only debug keys, built only with AP_DEBUG_KEYS.
+// Each tests one feature against the real game API (DcplIdx 4b).
 internal static partial class DebugActions
 {
     private const UpgradeSystem.Type SampleUpgrade = UpgradeSystem.Type.Combat_ExtraHeart1;
@@ -21,14 +21,14 @@ internal static partial class DebugActions
 
     internal static void GiveResources()
     {
-        // GiveItem forces the normal inventory, or Inventory.AddItem uses the crusade one
-        // whenever BiomeGenerator.Instance exists (Inventory.cs:251).
+        // GiveItem forces the normal inventory. Otherwise Inventory (:251) also counts it as
+        // crusade loot whenever BiomeGenerator.Instance exists.
         GiveItem(InventoryItem.ITEM_TYPE.LOG, 10);
         GiveItem(InventoryItem.ITEM_TYPE.STONE, 10);
         GiveItem(InventoryItem.ITEM_TYPE.BERRY, 5);
         GiveItem(InventoryItem.ITEM_TYPE.GOLD_NUGGET, 3);
 
-        // The four Woolhaven statue offerings (Interaction_DLCShrine.cs:1127)
+        // The four Woolhaven statue offerings, Interaction_DLCShrine (:1127)
         GiveItem(InventoryItem.ITEM_TYPE.MUSHROOM_SMALL, 5);
         GiveItem(InventoryItem.ITEM_TYPE.CRYSTAL, 5);
         GiveItem(InventoryItem.ITEM_TYPE.SPIDER_WEB, 5);
@@ -43,8 +43,8 @@ internal static partial class DebugActions
         Log.LogInfo($"[AP] Debug: gave {quantity}x {type}");
     }
 
-    // Doesn't open the real sermon tree, whose only exit hands out an upgrade the multiworld never
-    // sent.
+    // Logs owned and missing sermon upgrades.
+    // Doesn't open the real tree: its only exit grants an upgrade the multiworld never sent.
     internal static void ListOwnedSermonUpgrades()
     {
         // Not by name prefix: "Relic_Pack_Default" starts with "Relic" but isn't a sermon upgrade.
@@ -85,8 +85,7 @@ internal static partial class DebugActions
             NotificationBase.Flair.None);
     }
 
-    // SermonController pays out if the stored XP already meets the target (SermonController.cs:82),
-    // so the reward still goes through the game's own code.
+    // Sets sermon XP to its target. SermonController (:82) pays out on the next sermon.
     internal static void FillSermonBar()
     {
         if (DataManager.Instance == null)
@@ -107,8 +106,7 @@ internal static partial class DebugActions
 
     internal static void UnlockSampleSermon()
     {
-        // A real save probably has the sample already, which doesn't test the grant path, so fall
-        // back to anything still locked.
+        // Uses any locked upgrade if the save already has the sample
         var target = SampleUpgrade;
         if (UpgradeSystem.GetUnlocked(target))
         {
@@ -177,7 +175,7 @@ internal static partial class DebugActions
             granted ? NotificationBase.Flair.Positive : NotificationBase.Flair.None);
     }
 
-    // By hand rather than GetUnfoundTrinkets, so its extra filtering can't hide anything.
+    // By hand, not TarotCards.GetUnfoundTrinkets, which filters more
     private static bool TryFindUnfoundTarot(out TarotCards.Card card)
     {
         var found = DataManager.Instance?.PlayerFoundTrinkets;
@@ -199,7 +197,7 @@ internal static partial class DebugActions
         return false;
     }
 
-    // There's no UnlockFleece API; the save just holds a List<int> of ids.
+    // No UnlockFleece API. The save holds a List<int> of fleece ids.
     internal static void UnlockSampleFleece()
     {
         var dataManager = DataManager.Instance;
@@ -238,12 +236,11 @@ internal static partial class DebugActions
         ap.DeathLinkService.SimulateReceivedDeath();
     }
 
-    // Writes the save only. DoorRoomChainDoor.Start opens the door at 5 chains, so it's open on
-    // the next Door Room load. Bishop checks aren't sent, since those fire when a heart is taken.
+    // Writes the save only. DoorRoomChainDoor (:20) opens the door at 5 chains on the next load.
+    // Sends no Bishop checks. Those fire when a heart is taken.
     internal static void CompleteBishopsAndOpenGateway(ArchipelagoClient ap)
     {
-        // On a Bishops or Witnesses seed this would win instantly, since Recheck() counts
-        // BossesCompleted.
+        // On a Bishops seed this would win instantly. Recheck() counts BossesCompleted.
         if (ap?.GoalService?.Goal == Services.GoalService.GoalEarlyNarinder)
         {
             LiftFollowerGatesOnly();
@@ -290,16 +287,15 @@ internal static partial class DebugActions
         ap?.GoalService?.Recheck();
     }
 
-    // On an early_narinder seed the point is testing the early Gateway with real kills, so the
-    // Bishops are left alone.
+    // early_narinder tests the early Gateway with real kills. The Bishops are left alone.
     private static void LiftFollowerGatesOnly()
     {
         Patches.FollowerGateBypassPatch.Enabled = true;
         Log.LogInfo("[AP] Debug: early_narinder seed, so no Bishops were faked. Follower door requirements bypassed for this session. The Gateway opens once the seed's required_count of real Bishop kills are in the save and the base reloads.");
     }
 
-    // Each line is read back from I2, since a missing term and a broken UI both show blank. After a
-    // disconnect the save list counts must all be zero, or a vanilla quest log keeps AP lines.
+    // Logs the objective guide's state, then sweeps and rebuilds it.
+    // After a disconnect the save list counts should all be zero.
     internal static void DumpQuestGuide(ArchipelagoClient ap)
     {
         Log.LogInfo("[AP] ---- objective guide ----");
@@ -334,8 +330,8 @@ internal static partial class DebugActions
         Log.LogInfo("[AP] ---- end objective guide ----");
     }
 
-    // Most of the flags SetTutorialVariables (DataManager.cs:391) sets from QuickStartActive, one
-    // by one because that method also resets health, game time, HasBuiltShrine1 and the save id.
+    // Most of the flags DataManager.SetTutorialVariables (:391) sets from QuickStartActive.
+    // Set one by one: that method also resets health, game time, HasBuiltShrine1 and the save id.
     internal static void FinishTutorial()
     {
         var d = DataManager.Instance;
@@ -347,8 +343,8 @@ internal static partial class DebugActions
 
         d.QuickStartActive = true;
 
-        // First: both tutorial exit paths are guarded on !ShowLoyaltyBars, so forcing that without
-        // this strands the save with the door re-locking on every load.
+        // First: both tutorial exit paths are guarded on !ShowLoyaltyBars.
+        // Forcing that without this re-locks the door on every load.
         d.OnboardingFinished = true;
 
         d.AllowSaving = true;
@@ -378,7 +374,7 @@ internal static partial class DebugActions
         d.CanBuildShrine = true;
         d.FirstDoctrineStone = true;
 
-        // BaseGoopDoor.Start has already run in the base, so the field alone won't lower it.
+        // BaseGoopDoor.Start already ran in the base. Setting the field alone won't lower the door.
         BaseGoopDoor.UnblockGoopDoor();
 
         Log.LogInfo("[AP] Debug: tutorial flags set to their Quick Start values. Building, faith "
@@ -386,7 +382,7 @@ internal static partial class DebugActions
             + "alone. Re-enter the base if the door is still up.");
     }
 
-    // Debug builds only: it runs to hundreds of lines, too many for a player's bug report.
+    // Logs every form and decoration pool. Debug builds only: it runs to hundreds of lines.
     private static void DumpCosmeticPools()
     {
         try
@@ -416,7 +412,7 @@ internal static partial class DebugActions
 
                     total++;
                     var skin = character.Skin[0].Skin;
-                    // Every tag that applies, since one form can be both blacklisted and hidden
+                    // Every tag that applies. One form can be both blacklisted and hidden.
                     var tags = new List<string>();
                     if (string.IsNullOrEmpty(skin))
                     {

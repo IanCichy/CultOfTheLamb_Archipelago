@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-// BepInEx entry point and the mod's only Update loop. The client's queues have to drain on the
-// Unity main thread, so all per-frame and once-a-second work runs from here in a fixed order.
+// BepInEx entry point and the mod's main Update loop.
+// Runs the per-frame and once-a-second work on the main thread, in a fixed order.
 [BepInPlugin(PluginGUID, PluginName, PluginVersion)]
 public class ArchipelagoPlugin : BaseUnityPlugin
 {
@@ -29,8 +29,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
     private ArchipelagoClient AP;
 
-    // For patches that need to ask whether a session is live. Read-only on purpose: starting and
-    // stopping one goes through ArchipelagoConsoleCommand so every trigger takes the same path.
+    // Lets patches check for a live session.
+    // Connect and disconnect go through ArchipelagoConsoleCommand.
     internal ArchipelagoClient Client => AP;
 
     private ArchipelagoConnectPanel connectPanel;
@@ -41,8 +41,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     {
         Log.Init(Logger);
 
-        // Before anything that can fail. Patches reach the plugin through Instance?.Client, so one
-        // that dies part-way through still has to be able to answer them with a null.
+        // Before anything that can fail. Patches read Instance?.Client even if startup dies part-way.
         Instance = this;
 
         try
@@ -59,15 +58,13 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
             ArchipelagoHudIndicator.IsConnected = () => AP.IsConnected;
 
-            // Toggle, not Open: a second click is the way out of a panel that opened and never
-            // drew, and it needs no rendering of its own to work.
+            // Toggle, not Open: a second click closes a panel that opened and never drew.
             MenuButtonPatch.OnArchipelagoButtonPressed += () => connectPanel.Toggle();
             AP.OnClientDisconnect += AP_OnClientDisconnect;
             ArchipelagoConsoleCommand.OnArchipelagoCommandCalled += ArchipelagoConsoleCommand_OnArchipelagoCommandCalled;
             ArchipelagoConsoleCommand.OnArchipelagoDisconnectCommandCalled += () => AP.Disconnect();
 
-            // Patching is last so the pause-menu button can never exist before the panel it
-            // opens.
+            // Patches last. The pause-menu button needs its panel to exist first.
             ApplyPatches();
         }
         catch (System.Exception e)
@@ -77,7 +74,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
             return;
         }
 
-        // Separable features from here down, each on its own, because none is worth the whole mod.
+        // Separable features from here down. A failure turns off only that feature.
         TryStep("the save slot cleanup", Services.SaveSlotCleanup.Register);
 
         TryStep("the debug keys", () => DebugCommands.Init(Config));
@@ -85,12 +82,11 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         TryStep("the world survey", WorldSurvey.Register);
 #endif
 
-        // By hand against a compiler-generated iterator's MoveNext, which would otherwise need
-        // its own nested patch class. It carries its own try/catch, so a miss costs a warning.
+        // Patched by hand: the target is a compiler-generated iterator's MoveNext.
         TryStep("the base upgrade guard",
             () => BaseUpgradeGuardPatch.ApplyRoutineFinalizer(harmony));
 
-        // Same reason: its target lives inside a coroutine and a miss should not cost the plugin.
+        // Also by hand: the target lives inside a coroutine.
         TryStep("the boss chest fallback",
             () => OnboardingCompatibilityPatches.BossChestFragments.Apply(harmony));
 
@@ -117,9 +113,9 @@ public class ArchipelagoPlugin : BaseUnityPlugin
         }
     }
 
-    // Per type rather than PatchAll, whose first unresolvable target abandons the loop and skips
-    // every class after it. We compile against pinned GameLibs, not the installed game, so a target
-    // can vanish at run time. Patches that should fail independently belong in separate classes.
+    // Per class, not PatchAll. PatchAll stops at the first target that doesn't resolve.
+    // GameLibs are pinned. A target can be missing from the installed game.
+    // Patches that should fail independently belong in separate classes.
     private void ApplyPatches()
     {
         System.Type[] types;
@@ -153,8 +149,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     {
         DebugCommands.Update();
 
-        // The panels' escape keys. Here rather than on the panel's OnGUI host, because the host
-        // not running is one of the things this catches.
+        // The panels' escape keys.
+        // Not on the OnGUI host: a host that stopped running is one thing this catches.
         ApPanelBase.TickAll();
 
 #if AP_DEBUG_KEYS
@@ -173,8 +169,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
         ArchipelagoHudIndicator.EnsureExists();
 
-        // Polled rather than evented: recruit events fire before the Follower data lands, and
-        // Snail Shrines are five save booleans with no event at all.
+        // Polled, not evented. Recruit events fire before the Follower data lands.
+        // Snail Shrines are five save booleans with no event.
         followerPollTimer += Time.unscaledDeltaTime;
         if (followerPollTimer >= FollowerPollIntervalSeconds)
         {
@@ -190,9 +186,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
             AP?.CosmeticUnlockService?.Tick();
             AP?.CosmeticCheckService?.Tick();
 
-            // Gated on the save, not the session: a held-back Temple upgrade or stalled opening
-            // must finish even while disconnected. A save that never used Archipelago is left
-            // alone, because both rewrite tutorial and base state vanilla play relies on.
+            // Gated on the save, not the session. A held-back Temple upgrade or stalled opening
+            // must finish while disconnected. Saves that never used Archipelago are left alone.
             if (AP?.IsConnected == true || AppliedItemStore.HasHistoryFor(SaveSlot.Current))
             {
                 BaseUpgradeGuardPatch.Tick();
@@ -201,8 +196,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
             AP?.EquipmentDisplayService?.Tick();
 
-            // GameManager.Awake re-seeds fifteen cards whenever it finds the collection empty,
-            // so managed ones have to be taken back out again.
+            // GameManager (:175) re-seeds fifteen cards into an empty collection on Awake.
+            // Managed ones get taken back out.
             AP?.TarotService?.Tick();
 
             AP?.QuestGuideService?.Tick();
@@ -216,8 +211,8 @@ public class ArchipelagoPlugin : BaseUnityPlugin
                     TarotCollectionBacking.Noun,
                     TarotCollectionBacking.LegacyKey);
 
-                // Its objectives live in the save file, so a crash would otherwise leave
-                // Archipelago lines in a vanilla quest log permanently.
+                // Its objectives live in the save file.
+                // A crash would leave Archipelago lines in the quest log.
                 QuestGuideService.SweepLoadedSaveOnce();
             }
         }
@@ -231,8 +226,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     {
         Log.LogDebug($"Connecting to {url}:{port} as {slot}");
 
-        // An explicit connect supersedes a pending retry, which would otherwise keep dialing the
-        // old details underneath the new ones.
+        // An explicit connect replaces a pending retry on the old details.
         AP.StopReconnecting();
 
         StartCoroutine(AP.ConnectRoutine($"{url}:{port}", slot, password));
@@ -264,7 +258,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
         PedestalsEnabled = Config.Bind("Displays", "EquipmentPedestals", true,
             "Show weapon and curse podiums in the base.");
-        // Each display anchors itself, so the layout does not move with the seed's weapon count.
+        // Each display has its own anchor. The layout doesn't shift with the seed's weapon count.
         WeaponOriginX = Config.Bind("Displays", "WeaponOriginX", -16.64f,
             "World X of the first weapon podium.");
         WeaponOriginY = Config.Bind("Displays", "WeaponOriginY", -28.52f,

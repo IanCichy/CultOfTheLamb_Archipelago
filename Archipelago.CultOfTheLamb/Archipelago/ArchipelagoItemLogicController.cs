@@ -7,8 +7,8 @@ using System.Collections.Concurrent;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Game API calls must happen on the main thread, so ArchipelagoPlugin.Update() polls the
-// library's item queue via ProcessQueue() rather than reacting to its socket-thread event.
+// Applies received items to the save in arrival order.
+// ArchipelagoPlugin.Update calls ProcessQueue on the main thread.
 public partial class ArchipelagoItemLogicController : IService
 {
     private readonly ArchipelagoSession session;
@@ -43,8 +43,8 @@ public partial class ArchipelagoItemLogicController : IService
 
     public void Register()
     {
-        // The server replays the slot's full item history on login. It is drained here only to
-        // log the count; ProcessQueue applies the same queue in arrival order.
+        // The server sends the slot's full item history on login.
+        // Drained here to log the count. ProcessQueue applies it.
         storeKey = AppliedItemStore.BuildKey(session.RoomState?.Seed, session.ConnectionInfo.Slot);
         appliedCount = AppliedItemStore.Get(storeKey);
         replaysRemaining = appliedCount;
@@ -69,9 +69,9 @@ public partial class ArchipelagoItemLogicController : IService
     {
     }
 
-    // Reads the sender now, while it's still on the packet. Our own world's items get a null
-    // sender so the popup doesn't say "from yourself". Traps are kept as server flags, not names,
-    // so new trap items need no list here.
+    // Reads the sender now, while it's still on the packet.
+    // Our own items get a null sender: the popup never says "from yourself".
+    // Traps are kept as server flags, not names.
     private PendingItem Capture(ItemInfo item)
     {
         var fromSomeoneElse = item.Player != null
@@ -97,8 +97,8 @@ public partial class ArchipelagoItemLogicController : IService
         }
     }
 
-    // Polled rather than subscribed. ItemReceived fires on the socket thread and could queue a
-    // live item ahead of an older backlog item, and replays are told apart purely by position.
+    // Polled, not subscribed. ItemReceived fires on the socket thread and could jump the backlog.
+    // Replays are told apart only by position.
     public void ProcessQueue()
     {
         while (session.Items.Any())
@@ -114,16 +114,18 @@ public partial class ArchipelagoItemLogicController : IService
         UpgradeReveal.FlushClaimed();
     }
 
+    // This seed and slot's key in AppliedItemStore
     private string storeKey;
 
+    // Items this save has already applied
     private int appliedCount;
 
-    // Queued items that replay ones this save already got. Granting them again would stack
-    // non-idempotent grants like Inventory.AddItem on every reconnect.
+    // Queued items that replay ones this save already got.
+    // Granting them again would stack grants like Inventory.AddItem on every reconnect.
     private int replaysRemaining;
 
-    // Replays are not skipped wholesale: the services that reset on Register (regions, sermons,
-    // equipment) rebuild from them idempotently. Only stacking grants like filler are suppressed.
+    // Replays still reach the services that rebuild from them (regions, sermons, equipment).
+    // Only stacking grants like filler are skipped.
     private void ApplyItem(long itemId, string senderName, ItemFlags flags)
     {
         var isTrap = flags.HasFlag(ItemFlags.Trap);
@@ -142,8 +144,8 @@ public partial class ArchipelagoItemLogicController : IService
             appliedCount++;
             AppliedItemStore.Set(storeKey, appliedCount);
 
-            // The game shows its own banner only for some items, so every new item is
-            // announced here. Replays stay silent since the player already saw them.
+            // Every new item gets a notification. The game's own banner covers only some.
+            // Replays stay silent.
             var from = senderName == null
                 ? string.Empty
                 : $" from {ApColors.Tint(senderName, ApColors.InfoHex)}";
@@ -176,20 +178,19 @@ public partial class ArchipelagoItemLogicController : IService
             return;
         }
 
-        // Matched by name because the slot-data upgrade mapping is keyed by name, which keeps the
-        // two sides from drifting when upgrades are added or reordered.
+        // Matched by name, the same key as the slot-data upgrade mapping
         if (sermonService != null && sermonService.TryApplyItem(itemName))
         {
             return;
         }
 
-        // TarotService empties the collection on connect, so the replay is what rebuilds it.
+        // TarotService takes its cards out of the collection on connect. The replay rebuilds the granted set.
         if (tarotService != null && tarotService.TryApplyItem(itemName))
         {
             return;
         }
 
-        // The granted set lives only in memory, so the replay is what rebuilds it.
+        // The granted set lives only in memory. The replay rebuilds it.
         if (weaponPoolService != null && weaponPoolService.TryApplyItem(itemName))
         {
             return;
@@ -200,8 +201,7 @@ public partial class ArchipelagoItemLogicController : IService
             return;
         }
 
-        // Handles its own replay rule: a tech grant must replay, an ability point (a counter)
-        // must not.
+        // Handles its own replay rule: a tech grant replays, an ability point (a counter) doesn't.
         if (divineInspirationService != null
             && divineInspirationService.TryApplyItem(itemName, isReplay))
         {
@@ -226,7 +226,6 @@ public partial class ArchipelagoItemLogicController : IService
             return;
         }
 
-        // Warns because an unhandled item is one the player earned and never got.
         Log.LogWarning($"[AP] No handler for item '{itemName}' (id {itemId}) - nothing granted.");
     }
 }

@@ -4,8 +4,9 @@ using System;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Connection state and the services. Session, login and reconnect are in the
-// ArchipelagoClient.Connection.cs partial; receiving items is ArchipelagoItemLogicController.
+// The Archipelago session and the services it runs.
+// Login and reconnect are in ArchipelagoClient.Connection.cs.
+// Received items go through ArchipelagoItemLogicController.
 public partial class ArchipelagoClient : IDisposable
 {
     private ArchipelagoSession session;
@@ -13,14 +14,12 @@ public partial class ArchipelagoClient : IDisposable
     public delegate void ClientDisconnected(string reason);
     public event ClientDisconnected OnClientDisconnect;
 
-    // A retry is pending or in flight. Set only by the reconnect code, since an outside writer
-    // could desync it from the live coroutine the panel's buttons depend on.
+    // A retry is pending or in flight
     public bool Reconnecting { get; private set; }
 
     public static string ConnectedPlayerName { get; private set; }
 
-    // What the last connection attempt tried to reach, which is what a retry replays. Set only by
-    // ConnectRoutine, so a retry can't go to different details than the ones the player sees.
+    // What the last connection attempt tried to reach. A retry replays these.
     public string LastServerUrl { get; private set; }
     public string LastSlotName { get; private set; }
     public string LastPassword { get; private set; }

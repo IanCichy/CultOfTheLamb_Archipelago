@@ -16,16 +16,16 @@ namespace Archipelago.CultOfTheLamb;
 // Connecting, reading slot data into services, and reconnecting.
 public partial class ArchipelagoClient
 {
-    // With IsConnected and LastError this is the whole connection state, so no status enum.
+    // A connect attempt is running.
     public bool Connecting { get; private set; }
 
     public string LastError { get; private set; }
 
-    // Shown in the panel so a long backoff doesn't look stalled. 0 when the loop isn't running.
+    // Current retry number, shown in the panel. 0 when the loop isn't running.
     public int ReconnectAttempt { get; private set; }
 
-    // The server answered and refused us, as opposed to being unreachable. Retrying a refusal
-    // never helps, so the reconnect loop stops on this.
+    // The server answered and refused the login, as opposed to being unreachable.
+    // The reconnect loop stops on this.
     private bool loginRefused;
 
     private bool cancelReconnect;
@@ -33,6 +33,7 @@ public partial class ArchipelagoClient
     // Set when a login was dropped for the player to confirm this save.
     public string SaveWarning { get; private set; }
 
+    // Store keys of the save the player was warned about, and the one they accepted
     private string warnedKey;
     private string waivedKey;
 
@@ -48,11 +49,11 @@ public partial class ArchipelagoClient
         SaveWarning = null;
     }
 
-    // Connects on a thread so a slow or mistyped address doesn't freeze the game.
+    // Connects on a background thread. A slow or wrong address would freeze the game otherwise.
     public IEnumerator ConnectRoutine(string url, string slotName, string password = null)
     {
-        // A second attempt would tear down the session the first is still building. Bail before
-        // the last* fields are written, since AttemptReconnection replays those.
+        // A second attempt would tear down the session the first is still building.
+        // Returns before the Last* fields, which AttemptReconnection replays.
         if (Connecting)
         {
             Log.LogWarning("[AP] A connection attempt is already in flight - ignoring this one.");
@@ -75,15 +76,15 @@ public partial class ArchipelagoClient
         SaveWarning = null;
         loginRefused = false;
 
-        // Teardown touches save data and Unity objects, so it runs here, not on the connect thread.
+        // Runs teardown on the main thread. It touches save data and Unity objects.
         TeardownSession();
 
         LoginResult result = null;
         Exception thrown = null;
         var finished = new StrongBox<bool>();
 
-        // Its own thread rather than the pool, since it blocks for the whole timeout, and a
-        // background one so a hung connect can't keep the game alive at quit.
+        // Own thread, not the pool: it blocks for the whole timeout.
+        // Background thread. A hung connect can't keep the game running after quit.
         new Thread(() =>
         {
             try
@@ -132,7 +133,7 @@ public partial class ArchipelagoClient
         OnClientDisconnect?.Invoke(reason);
     }
 
-    // Touches no Unity API, so it is safe off the main thread.
+    // Safe off the main thread: no Unity calls.
     private LoginResult ConnectToServer(string url, string slotName, string password)
     {
         try
@@ -145,8 +146,8 @@ public partial class ArchipelagoClient
             return null;
         }
 
-        // The AP release we support, not the mod's version. The server refuses a login below its
-        // minimum.
+        // The AP version we support, not the mod's version.
+        // The server refuses a login below its minimum.
         return session.TryConnectAndLogin(
             "Cult of the Lamb",
             slotName,
@@ -155,7 +156,7 @@ public partial class ArchipelagoClient
             password: password);
     }
 
-    // Main thread only, because the services it builds register Harmony hooks and touch Unity.
+    // Main thread only. The services it builds register Harmony hooks and touch Unity.
     private void ProcessLoginResult(LoginResult result)
     {
         if (!result.Successful)
@@ -166,8 +167,7 @@ public partial class ArchipelagoClient
                 Log.LogError($"[AP] {err}");
             }
 
-            // A refused login leaves a connected socket, so nulling the session would orphan it.
-            // Safe this early, since no handler or service has registered yet.
+            // A refused login still leaves the socket connected.
             TeardownSession(disconnect: true);
 
             // An unreachable server is a LoginFailure too, but only a real refusal has error codes.
@@ -183,8 +183,8 @@ public partial class ArchipelagoClient
 
         var successResult = (LoginSuccessful)result;
 
-        // Services write into the save as they register, and a reconnect never goes through the
-        // panel's check. Not a refusal, so a reconnect during a loading screen tries again.
+        // Services write into the save as they register, and a reconnect skips the panel's check.
+        // Not marked as a refusal. A reconnect during a loading screen keeps trying.
         if (!SaveSlot.IsLoaded)
         {
             Log.LogWarning("[AP] Logged in with no save loaded, so the session was closed. Load a save and connect again.");
@@ -217,11 +217,11 @@ public partial class ArchipelagoClient
 
         Log.LogInfo("[AP] Connected!");
 
-        // Before any service, since they read both mappings as soon as they register.
+        // Before any service. Services read both mappings as soon as they register.
         BossKeyMapping.Populate(successResult.SlotData);
         RegionMapping.Populate(successResult.SlotData);
 
-        // Logged, not enforced, because refusing the connection would be worse than saying so.
+        // Logged, not enforced.
         var worldVersion = SlotData.GetString(successResult.SlotData, "worldVersion") ?? "unknown";
         Log.LogInfo($"[AP] Versions: client {ArchipelagoPlugin.PluginVersion}, apworld "
             + $"{worldVersion}." + (worldVersion != ArchipelagoPlugin.PluginVersion
@@ -272,13 +272,13 @@ public partial class ArchipelagoClient
         ArchipelagoConsoleCommand.OnArchipelagoReconnectCommandCalled +=
             ArchipelagoConsoleCommand_OnArchipelagoReconnectCommandCalled;
 
-        // Before any service, since shop panels and check popups read it. The scout is async, so
-        // readers fall back to the location name until it lands.
+        // Before any service. Shop panels and check popups read it.
+        // The scout is async; readers show the location name until it lands.
         Scouts = new ScoutCache(session, "Cult of the Lamb");
         Scouts.ScoutAll();
         CheckNotifier.Scouts = Scouts;
 
-        // Always registered, since the pacing caps are quality of life, not randomization.
+        // Always registered. The pacing caps are quality of life, not randomization.
         EconomyService = new EconomyService(
             (int)SlotData.GetLong(successResult.SlotData, "divineInspirationDevotionCap"),
             (int)SlotData.GetLong(successResult.SlotData, "sermonXpCap"),
@@ -349,8 +349,8 @@ public partial class ArchipelagoClient
             DeathLinkService.Register();
         }
 
-        // Before ItemLogic, because registering empties the collection and ItemLogic's backlog
-        // drain immediately replays whatever the player has already been sent back into it.
+        // Before ItemLogic, which takes it in.
+        // Registering takes the managed cards out of the collection. The item replay rebuilds the granted set.
         if (SlotData.GetBool(successResult.SlotData, "randomizeTarotCards"))
         {
             TarotService = new TarotService(
@@ -361,7 +361,7 @@ public partial class ArchipelagoClient
             TarotService.Register();
         }
 
-        // Also before ItemLogic. The weapon service also runs for legendary_weapons alone.
+        // Also before ItemLogic. Runs for legendary_weapons alone too.
         var randomizeWeapons = SlotData.GetBool(successResult.SlotData, "randomizeWeapons");
         var legendaryChance = SlotData.GetFloat(successResult.SlotData, "legendaryWeaponChance");
 
@@ -378,8 +378,8 @@ public partial class ArchipelagoClient
             CursePoolService.Register();
         }
 
-        // After both pools, which it reads. Always registered, since the collection book is worth
-        // having with no equipment randomized.
+        // After both pools, which it reads.
+        // Always registered. The collection book is useful with no equipment randomized.
         EquipmentDisplayService = new EquipmentDisplayService(
             WeaponPoolService, CursePoolService,
             ArchipelagoPlugin.PedestalsEnabled, ArchipelagoPlugin.CollectionBookEnabled,
@@ -387,8 +387,7 @@ public partial class ArchipelagoClient
             ArchipelagoPlugin.WeaponOriginX, ArchipelagoPlugin.WeaponOriginY,
             ArchipelagoPlugin.CurseOriginX, ArchipelagoPlugin.CurseOriginY,
             ArchipelagoPlugin.BookOriginX, ArchipelagoPlugin.BookOriginY,
-            // The Teleport curses only exist with Woolhaven, since their sermon upgrade sits
-            // behind Major_DLC_Sermon_Packs, so without it there's nothing to display.
+            // The Teleport curses come from the Woolhaven-only Curses_Teleport sermon upgrade
             SlotData.GetBool(successResult.SlotData, "includeWoolhaven"));
         EquipmentDisplayService.Register();
 
@@ -425,12 +424,12 @@ public partial class ArchipelagoClient
             DivineInspirationService.Register();
         }
 
-        // GetLong reads a missing key as 0 (block), so an older seed without it gets vanilla.
+        // A seed without the key allows achievements. GetLong would read it as 0 (block).
         Patches.AchievementSuppression.Apply(
             !successResult.SlotData.ContainsKey("allowAchievements")
             || SlotData.GetLong(successResult.SlotData, "allowAchievements") > 0);
 
-        // Always registered, since received cosmetics need it. Before ItemLogic, which feeds it.
+        // Always registered for received cosmetics. Before ItemLogic, which feeds it.
         var formPools = CosmeticCheckService.ParsePools<WorshipperData.DropLocation>(
             successResult.SlotData, "formLocations");
         var decorationSets = CosmeticCheckService.ParsePools<DataManager.DecorationType>(
@@ -442,13 +441,13 @@ public partial class ArchipelagoClient
             SlotData.ParseNameMap(successResult.SlotData, "decorationItems"));
         CosmeticCheckService.Register();
 
-        // unlock_all (1) and checks_plus_free (3) hand things over at connect, holding back
-        // anything that is a check or in the pool. Not the free DI set, which needs DI randomized.
+        // unlock_all (1) and checks_plus_free (3) unlock at connect, except checks and pool items.
+        // The free DI set isn't handled here. It needs DI randomized.
         var formsMode = SlotData.GetLong(successResult.SlotData, "followerForms");
         var decorationsMode = SlotData.GetLong(successResult.SlotData, "decorations");
         var pooledForms = new HashSet<string>(
             SlotData.ParseNames(successResult.SlotData, "pooledForms"));
-        // A named check's form is as much a check as a pool's, so it isn't handed over either.
+        // A named check's form is a check too
         pooledForms.UnionWith(namedForms.Keys);
         var cosmetics = new CosmeticUnlockService(
             DivineInspirationService.ParseUpgradeList(
@@ -464,8 +463,8 @@ public partial class ArchipelagoClient
             CosmeticUnlockService.Register();
         }
 
-        // Reads the same keys the services above were gated on, so it never advertises a block
-        // that isn't running this seed.
+        // Reads the same slot data keys as the services above.
+        // Only lists blocks that are running this seed.
         if (SlotData.GetBool(successResult.SlotData, "objectiveGuide"))
         {
             QuestGuideService = new QuestGuideService(
@@ -526,8 +525,8 @@ public partial class ArchipelagoClient
         return result;
     }
 
-    // Keyed by TarotCards.Card enum name, which is what a BuyEntry exposes. Display names differ
-    // completely ("The Burning Dead" is Skull).
+    // Keyed by TarotCards.Card enum name, which is what a BuyEntry exposes.
+    // Display names differ completely ("The Burning Dead" is Skull).
     private static Dictionary<string, long> ParseTarotShopLocations(
         IReadOnlyDictionary<string, object> slotData)
     {
@@ -542,7 +541,7 @@ public partial class ArchipelagoClient
 
         foreach (var entry in mapping)
         {
-            // Skip a malformed entry, since throwing during connect costs the whole session.
+            // Skips a malformed entry. Throwing during connect costs the whole session.
             try
             {
                 result[entry.Key] = entry.Value.ToObject<long>();
@@ -598,7 +597,7 @@ public partial class ArchipelagoClient
         Scouts = null;
         ItemLogic = Drop(ItemLogic);
 
-        // Seed-specific, so they must not survive into the next connection.
+        // Seed-specific
         BossKeyMapping.Clear();
         RegionMapping.Clear();
 
@@ -610,7 +609,7 @@ public partial class ArchipelagoClient
         session = null;
     }
 
-    // Unregisters and nulls in one step, so a service can't be unregistered and left set.
+    // Unregisters a service and nulls its field in one step.
     private static T Drop<T>(T service) where T : class, IService
     {
         service?.Unregister();
@@ -624,8 +623,7 @@ public partial class ArchipelagoClient
 
     public void Disconnect()
     {
-        // Outside the null-session guard: while a retry is pending there is no session, and
-        // disconnecting means stop retrying.
+        // Outside the null-session guard: a pending retry has no session, and disconnect stops it.
         StopReconnecting();
 
         if (session == null)
@@ -634,7 +632,6 @@ public partial class ArchipelagoClient
         }
 
         Dispose();
-        // A clean disconnect has no error to report.
         LastError = null;
         OnClientDisconnect?.Invoke("Disconnected.");
     }
@@ -646,16 +643,15 @@ public partial class ArchipelagoClient
         Session_SocketClosed(message);
     }
 
-    // Raised on the websocket thread, so the whole body is deferred. Teardown writes save-data
-    // lists Update() iterates, and OnClientDisconnect reaches StartCoroutine, which needs the
-    // main thread.
+    // Raised on the websocket thread. The body runs on the main thread:
+    // teardown writes save-data lists Update() iterates, and OnClientDisconnect starts coroutines.
     private void Session_SocketClosed(string reason)
     {
-        // A fast reconnect can replace the session before the deferred body runs, so it only
-        // tears down the session this was raised for.
+        // A fast reconnect can replace the session before the body runs.
+        // Only the session this was raised for is torn down.
         var closed = session;
 
-        // A requested disconnect unsubscribes first, so only unplanned drops get here.
+        // Only unplanned drops get here. A requested disconnect unsubscribes first.
         Reconnecting = true;
 
         MainThreadQueue.Enqueue(() =>
@@ -673,8 +669,7 @@ public partial class ArchipelagoClient
         });
     }
 
-    // No attempt limit, since services work out what they owe on reconnect and a limit would give
-    // up on a restarting server.
+    // No attempt limit. A limit would give up on a restarting server.
     public IEnumerator AttemptReconnection()
     {
         Log.LogDebug("[AP] Attempting to reconnect.");
@@ -692,7 +687,7 @@ public partial class ArchipelagoClient
                 break;
             }
 
-            // Quiet after the first few, since this can run for hours.
+            // Quiet after the first few. This can run for hours.
             var attemptLine = $"[AP] Reconnection attempt #{ReconnectAttempt}";
             if (ReconnectAttempt <= 5 || ReconnectAttempt % 10 == 0)
             {
@@ -711,7 +706,7 @@ public partial class ArchipelagoClient
                 break;
             }
 
-            // Looping against a server that's answering would also spam the host's console.
+            // Retrying a refusal never helps and spams the host's console.
             if (loginRefused)
             {
                 Log.LogError($"[AP] The server refused the reconnection, so giving up: {LastError}");
@@ -729,12 +724,11 @@ public partial class ArchipelagoClient
         ReconnectAttempt = 0;
     }
 
-    // 3s, doubling to a 30s ceiling, so 3, 6, 12, 24, 30, 30
+    // 3, 6, 12, 24, then 30s
     private static float ReconnectDelay(int attempt) =>
         Mathf.Min(3f * Mathf.Pow(2f, attempt - 1), 30f);
 
-    // Reconnecting clears straight away so the panel responds to the click, not the end of the
-    // backoff.
+    // Clears Reconnecting right away. The panel reacts to the click, not the end of the backoff.
     public void StopReconnecting()
     {
         if (!Reconnecting)

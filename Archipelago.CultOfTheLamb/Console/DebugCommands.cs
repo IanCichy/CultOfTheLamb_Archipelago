@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// Debug keys as BepInEx keybinds, since the game has no dev console. A normal build has only F9,
-// the state dump. Every other key, and Console/Dev behind it, builds only with AP_DEBUG_KEYS,
-// because several write real state or reach the server and would corrupt a shared multiworld.
+// Debug keys as BepInEx keybinds. A normal build has only F9, the state dump.
+// Every other key, and Console/Dev, builds only with AP_DEBUG_KEYS.
+// Several write real save state or send checks.
 internal static class DebugCommands
 {
     private static readonly List<(ConfigEntry<KeyboardShortcut> Key, Action Handler)> bindings = new();
@@ -23,18 +23,17 @@ internal static class DebugCommands
 
     internal static void Init(ConfigFile config)
     {
-        // The bug-reporting flow is "press F9, send LogOutput.log", so this is in every build.
+        // In every build. Bug reports are "press F9, send LogOutput.log".
         debugKey = Bind(config, "DumpStateKey", KeyCode.F9,
             "Dumps Archipelago client state, the game's boss-kill records, and every "
             + "MiniBossController in the current scene (internal name -> display name) to the log.");
 
 #if AP_DEBUG_KEYS
-        // Kept on its original config name so existing setups don't lose their binding.
+        // Original config name. Keeps existing bindings.
         connectKey = Bind(config, "ConnectKey", KeyCode.F5,
             "Opens (or closes) the Archipelago connection panel.");
 
-        // BepInEx's KeyboardShortcut requires unlisted modifiers to be up, so this doesn't also
-        // fire the plain-F9 dump above.
+        // KeyboardShortcut needs unlisted modifiers released. Plain F9 doesn't fire on Ctrl+F9.
         questGuideKey = Bind(config, "DumpQuestGuideKey", KeyCode.F9,
             "Dumps the Archipelago objective guide - each line's I2 term, intended text and "
             + "read-back, plus every Archipelago objective sitting in the save - then sweeps "
@@ -118,8 +117,6 @@ internal static class DebugCommands
 
     internal static void Update()
     {
-        // The event-based keys need the plugin's client, which isn't available when bindings is
-        // built.
         Fire(debugKey, () => OnDebugKeyPressed?.Invoke());
 
 #if AP_DEBUG_KEYS
@@ -135,8 +132,7 @@ internal static class DebugCommands
         }
     }
 
-    // A debug keybind must never take the game down. Handlers call game APIs that may not be
-    // initialized yet, such as on the main menu or mid-crusade.
+    // Handlers call game APIs that may not be ready yet (main menu, mid-crusade).
     private static void Fire(ConfigEntry<KeyboardShortcut> key, Action handler)
     {
         if (key == null || !key.Value.IsDown())
@@ -159,7 +155,7 @@ internal static class DebugCommands
 #if AP_DEBUG_KEYS
     internal static event Action OnConnectKeyPressed;
 
-    // Events rather than BindFeatureKey handlers, because they need the plugin's client.
+    // Events, not BindFeatureKey handlers: they need the plugin's client.
     internal static event Action OnQuestGuideKeyPressed;
 
     internal static event Action OnCompleteBishopsKeyPressed;

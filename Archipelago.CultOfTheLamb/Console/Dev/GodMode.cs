@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Console;
 
-// Invulnerability is the game's own Health.GodMode field, which lives on the player's Health
-// component and never reaches the save.
+// Developer god mode: no damage taken, 5x damage dealt.
+// Uses the game's own Health.GodMode field, which never reaches the save.
 internal static class GodMode
 {
     private const float DamageMultiplier = 5f;
@@ -26,8 +26,8 @@ internal static class GodMode
             active ? NotificationBase.Flair.Positive : NotificationBase.Flair.None);
     }
 
-    // Every frame from ArchipelagoPlugin.Update: the player's Health component is rebuilt entering
-    // a crusade and returning to base, so setting the flag once wears off at the next load.
+    // Every frame from ArchipelagoPlugin.Update.
+    // The player's Health is rebuilt on entering a crusade and returning to base.
     internal static void Tick()
     {
         if (active)
@@ -64,8 +64,8 @@ internal static class GodMode
             }
         }
 
-        // Spells and projectiles name themselves as the attacker, so resolve the owner the way
-        // DealDamage does (Health.cs:618-626).
+        // Spells and projectiles name themselves as the attacker.
+        // Resolves the owner the way Health.DealDamage does (:619-626).
         private static bool DealtByPlayer(GameObject attacker)
         {
             if (attacker.GetComponent<PlayerFarming>() != null)
