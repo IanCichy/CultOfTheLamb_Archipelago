@@ -9,9 +9,8 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Clones an existing menu button so the entry inherits the prefab's styling and hover behavior.
-// The pause menu entry is the one that matters, since connecting can only finish at a loaded save
-// (ApPanelBase.HasLoadedSave).
+// Adds an Archipelago button to the pause menu and the main menu.
+// Clones an existing button to keep the prefab's styling and hover behavior.
 [HarmonyPatch]
 internal static class MenuButtonPatch
 {
@@ -26,7 +25,7 @@ internal static class MenuButtonPatch
     private static readonly AccessTools.FieldRef<MainMenu, Button> SettingsButtonField =
         AccessTools.FieldRefAccess<MainMenu, Button>("_settingsButton");
 
-    // Twitch Settings is the donor because it is also a connection to an outside service
+    // Clones Twitch Settings. SetIcon swaps its Twitch glyph.
     [HarmonyPatch(typeof(UIPauseMenuController), "Start")]
     [HarmonyPostfix]
     private static void PauseMenu_Start_Postfix(UIPauseMenuController __instance)
@@ -41,9 +40,8 @@ internal static class MenuButtonPatch
         TryAddButton(() => SettingsButtonField(__instance), "main menu", donorHasGlyph: false);
     }
 
-    // A throw in a Start postfix leaves the menu half-initialized. The donor is a delegate so the
-    // field refs, which throw from the type initializer if the game renames a field, resolve
-    // inside this try.
+    // The donor is a delegate. Its field refs resolve inside this try.
+    // They throw from the type initializer if the game renames a field.
     private static void TryAddButton(Func<Button> donor, string where, bool donorHasGlyph)
     {
         try
@@ -95,8 +93,8 @@ internal static class MenuButtonPatch
         Log.LogInfo($"[AP] Added the Archipelago button to the {where}.");
     }
 
-    // Matched on the sprite name because a button is several Images deep and replacing the wrong
-    // one wipes its background. A sprite name breaks on any art rename, so a miss warns.
+    // Swaps the donor's Twitch glyph for the AP icon.
+    // Matched on sprite name: a button is several Images deep and the wrong one wipes its background.
     private static void SetIcon(GameObject button, string where)
     {
         var icon = ApAssets.IconSprite();
@@ -130,8 +128,8 @@ internal static class MenuButtonPatch
         }
     }
 
-    // Every menu label has an I2 Localize component that rewrites its text on enable and on any
-    // language change, so the components have to go before .text is set.
+    // Removes the I2 Localize components first.
+    // They rewrite the text on enable and on any language change.
     internal static void SetLabel(GameObject button, string label)
     {
         foreach (var localize in button.GetComponentsInChildren<Localize>(true))

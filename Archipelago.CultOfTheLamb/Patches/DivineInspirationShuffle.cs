@@ -5,24 +5,23 @@ using HarmonyLib;
 using Lamb.UI;
 using Lamb.UI.Assets;
 
-// Harmony needs the constructed generic type. Both tree menus close it the same way, so one patch
-// covers both and the prefix filters by the configuration the menu holds.
+// Harmony needs the constructed generic type.
+// Both tree menus use this one. The prefix filters by the menu's configuration.
 using TreeMenu = Lamb.UI.UIUpgradeTreeMenuBase<Lamb.UI.UIUpgradeUnlockOverlayController>;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Can't break logic: a tier opens after a number of unlocks, not specific ones. The tier lists and
-// each node's _upgrade field must change together, or the menu shows one upgrade but sells
-// another. Central nodes stay put, since each must be bought to open the next tier, which also
-// keeps Temple I to IV in order.
+// Shuffles the Divine Inspiration upgrades between tree nodes.
+// Tier lists and each node's _upgrade change together, or the menu shows one upgrade but sells another.
+// Central nodes stay put. Each opens the next tier, and Temple I to IV stay in order.
 internal static class DivineInspirationShuffle
 {
     internal const int ModeDefault = 0;
     internal const int ModeRandomExceptFirst = 1;
     internal const int ModeTrueRandom = 2;
 
-    // These nodes hide until a system outside the tree unlocks (the node's requiresUpgrade, from
-    // the F4 node dump). The gate is on the node, so anything moved in would stay hidden.
+    // Nodes hidden until a system outside the tree unlocks (requiresUpgrade, from the F4 node dump).
+    // The gate is on the node. Anything moved into it would stay hidden.
     internal static readonly HashSet<UpgradeSystem.Type> GatedSlots = new()
     {
         UpgradeSystem.Type.Building_Tailor,                     // TailorSystem
@@ -38,8 +37,8 @@ internal static class DivineInspirationShuffle
         UpgradeSystem.Type.Building_LeaderTent,                 // System_PlayerTent, off in Survival
     };
 
-    // What a cult needs to run, kept in tiers 1-2 so all are buyable within the first four unlocks.
-    // Temple and Refinery are central nodes and never move. The Cooking Fire needs no tech at all.
+    // What a cult needs to run, kept in tiers 1-2 (buyable within the first four unlocks).
+    // Temple and Refinery are central nodes and never move. The Cooking Fire needs no unlock.
     private static readonly HashSet<UpgradeSystem.Type> Essentials = new()
     {
         UpgradeSystem.Type.Building_Temple,
@@ -54,8 +53,8 @@ internal static class DivineInspirationShuffle
 
     private const int EssentialTiers = 2;
 
-    // A later family member never sits in an earlier tier. Pinned members don't move, so the
-    // Drinkhouse and Hatchery chains (sin slots, already in order) are no-ops.
+    // Upgrade families. A later member never sits in an earlier tier.
+    // The Drinkhouse and Hatchery chains are pinned sin slots, already in order.
     private static readonly UpgradeSystem.Type[][] Chains =
     {
         new[] { UpgradeSystem.Type.Building_Crypt_1, UpgradeSystem.Type.Building_Crypt_2, UpgradeSystem.Type.Building_Crypt_3 },
@@ -80,12 +79,13 @@ internal static class DivineInspirationShuffle
     // Original upgrade -> the one that takes its place. Null when not shuffling.
     private static Dictionary<UpgradeSystem.Type, UpgradeSystem.Type> mapping;
 
-    // Rewrites always go from the authored value, so reopening the menu can't permute twice.
+    // Each node's authored upgrade. Rewrites map from it, not the current value.
     private static readonly Dictionary<UpgradeTreeNode, UpgradeSystem.Type> originalNodeUpgrades = new();
 
+    // The tree's authored tier lists.
     private static List<List<UpgradeSystem.Type>> originalTiers;
 
-    // Node components are rewritten later, as each menu configures itself.
+    // Rewrites the tier lists. NodeRewrite rewrites the nodes as each menu configures itself.
     internal static void Apply(int shuffleMode, int seed)
     {
         if (shuffleMode == ModeDefault)
@@ -137,7 +137,7 @@ internal static class DivineInspirationShuffle
                 }
             }
 
-            // The getter hands back the live list, so this edits the asset in place.
+            // The getter returns the live list. This edits the asset in place.
             tiers[i].AllUpgradesInTier.Clear();
             tiers[i].AllUpgradesInTier.AddRange(rebuilt[i]);
         }
@@ -146,7 +146,8 @@ internal static class DivineInspirationShuffle
             + $"{pinned.Count} pinned, essentials kept in tiers 1-{EssentialTiers}, seed {seed}).");
     }
 
-    // ScriptableObject edits last for the whole process, so a disconnect must put the layout back.
+    // Puts the authored layout back on disconnect.
+    // ScriptableObject edits last for the whole process.
     internal static void Restore()
     {
         var tree = DivineInspirationPatch.Tree;
@@ -180,7 +181,7 @@ internal static class DivineInspirationShuffle
     private static void CaptureOriginalTiers(
         IReadOnlyList<UpgradeTreeConfiguration.TreeTierConfig> tiers)
     {
-        // Only the first time, so a reconnect shuffles from the authored layout.
+        // First time only. A reconnect shuffles from the authored layout.
         originalTiers ??= tiers
             .Select(t => new List<UpgradeSystem.Type>(t.AllUpgradesInTier))
             .ToList();
@@ -189,8 +190,8 @@ internal static class DivineInspirationShuffle
     private static readonly AccessTools.FieldRef<UpgradeTreeNode, UpgradeSystem.Type> UpgradeField =
         AccessTools.FieldRefAccess<UpgradeTreeNode, UpgradeSystem.Type>("_upgrade");
 
-    // Configure() runs from Awake and again on every reopen, so this always maps from the node's
-    // authored value, never its current one.
+    // Rewrites each Divine Inspiration node's _upgrade from the mapping.
+    // Configure runs on Awake and every reopen. Maps from the authored value, not the current one.
     [HarmonyPatch(typeof(TreeMenu), nameof(TreeMenu.Configure))]
     internal static class NodeRewrite
     {
@@ -234,9 +235,8 @@ internal static class DivineInspirationShuffle
             RefreshVisuals(node);
         }
 
-        // Writing _upgrade moves the name but not the icon or category pip, which are baked onto
-        // the prefab. OnValidate() does exactly this refresh with pure field assignment, but Unity
-        // only calls it in the editor.
+        // Updates the icon and category pip baked onto the prefab. Writing _upgrade only moves the name.
+        // OnValidate does this refresh, but Unity only calls it in the editor.
         private static void RefreshVisuals(UpgradeTreeNode node)
         {
             if (OnValidate == null)
@@ -250,7 +250,6 @@ internal static class DivineInspirationShuffle
             }
             catch (Exception e)
             {
-                // A stale icon is much better than a throw inside menu setup.
                 Log.LogWarning($"[AP] Couldn't refresh a tree node's art: {e.Message}");
             }
         }

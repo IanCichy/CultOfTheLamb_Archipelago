@@ -5,19 +5,19 @@ using Lamb.UI.Assets;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// PlayerUpgrade() is the whole reward step, so replacing it decouples earning an upgrade from
-// receiving one. It can't hang the sermon: every caller clears xp around the call
-// (SermonController.cs:97-99, :175-176, :370-373) rather than looping until an unlock is spent.
+// Turns each sermon upgrade into a check instead of the choice screen.
+// Replaces PlayerUpgrade, the whole reward step.
+// Every caller resets xp around the call (SermonController :97, :175, :370). Skipping it can't hang the sermon.
 [HarmonyPatch(typeof(SermonController))]
 internal static class SermonUpgradePatch
 {
-    // In tenths, the unit the game's own bar counts in. 0 leaves the curve alone.
+    // XP cap per sermon upgrade, in tenths like the game's bar. 0 leaves the curve alone.
     internal static int XpCapTenths;
 
-    // PlayerUpgradeTargetXP climbs 0.3, 0.4, 1.1 up to 10.0 over 14 entries, then clamps, so
-    // uncapped the last 24 of 38 upgrades sit at the ceiling: about 298 XP, or roughly 150
-    // once-a-day sermons at a 20-strong flock. The other eight sermon categories share this method but are
-    // not randomized, so it filters to PlayerUpgrade.
+    // PlayerUpgradeTargetXP climbs 0.3, 0.4, 1.1 up to 10.0 over 14 entries, then clamps.
+    // Uncapped, the last 24 of 38 upgrades sit at 10: about 298 XP.
+    // That's roughly 150 daily sermons at 20 Followers.
+    // Only PlayerUpgrade. The other sermon categories share this method.
     [HarmonyPatch(typeof(DoctrineUpgradeSystem),
         nameof(DoctrineUpgradeSystem.GetXPTargetBySermon))]
     internal static class SermonXpTarget
@@ -56,7 +56,6 @@ internal static class SermonUpgradePatch
         }
         catch (Exception e)
         {
-            // An upgrade the multiworld didn't send beats replacing the reward with nothing.
             Log.LogWarning($"[AP] Couldn't suppress the sermon upgrade choice, so the vanilla "
                 + $"screen runs: {e}");
             return true;
@@ -65,8 +64,6 @@ internal static class SermonUpgradePatch
 
     private static IEnumerator SkipUpgradeChoice()
     {
-        // A throw in the game's coroutine would abandon the sermon partway. Swallowing it costs
-        // one check.
         try
         {
             RecordUpgrade();
@@ -89,8 +86,8 @@ internal static class SermonUpgradePatch
             return;
         }
 
-        // Mirrors SermonController.cs:449. XP targets are indexed by this level, which also
-        // serves as the persisted location index.
+        // Same as SermonController (:449).
+        // XP targets are indexed by this level, and it's the saved location index.
         dataManager.Doctrine_PlayerUpgrade_Level++;
         var level = dataManager.Doctrine_PlayerUpgrade_Level;
 
@@ -99,9 +96,8 @@ internal static class SermonUpgradePatch
     }
 }
 
-// The game stops paying sermon XP once the Temple tree has nothing left (SermonController.cs:56),
-// and an early last item would strand every sermon check after it. So the tree reads as open
-// while checks remain.
+// Keeps the sermon tree reading as open while sermon checks remain.
+// The game stops paying sermon XP once the tree has nothing left (SermonController :56).
 [HarmonyPatch(typeof(UpgradeTreeConfiguration), nameof(UpgradeTreeConfiguration.HasUnlockAvailable))]
 internal static class KeepSermonsPaying
 {

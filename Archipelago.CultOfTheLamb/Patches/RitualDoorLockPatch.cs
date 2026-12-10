@@ -3,9 +3,10 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Onboarding tops the player up to the Bonfire's bone cost, then locks the base door with
-// "Perform any Ritual" (Onboarding.cs:102-130). Here the bones can arrive before the Bonfire, while
-// the player still has to leave the base to find the first Commandment Stone.
+// Keeps the base door open when the tutorial asks for a ritual the player can't perform yet.
+// Onboarding tops up bones to the Bonfire's cost, then locks the door with "Perform any Ritual"
+// (Onboarding :102).
+// Here the bones can arrive before the Bonfire, and the first Commandment Stone is outside the base.
 [HarmonyPatch(typeof(BaseGoopDoor), nameof(BaseGoopDoor.BlockGoopDoor))]
 internal static class RitualDoorLockPatch
 {
@@ -19,11 +20,10 @@ internal static class RitualDoorLockPatch
         CanAfford(UpgradeSystem.Type.Ritual_FirePit)
         || CanAfford(UpgradeSystem.Type.Ritual_Brainwashing);
 
-    // Affordable too, because the lock is saved and nothing in the base refills spent bones.
+    // Affordable too. The lock is saved and nothing in the base refills spent bones.
     private static bool CanAfford(UpgradeSystem.Type ritual) =>
         UpgradeSystem.GetUnlocked(ritual) && UpgradeSystem.UserCanAffordUpgrade(ritual);
 
-    // Locking as vanilla would on a throw beats breaking every BlockGoopDoor caller, load included.
     [HarmonyPrefix]
     private static bool Prefix(string loc)
     {

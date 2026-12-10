@@ -4,13 +4,12 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Sends the player home when the death screen wants a room that doesn't exist. Both special
-// death rooms are built as part of a crusade, so elsewhere the fade throws on a room that was
-// never loaded and leaves a black screen.
+// Sends the player home when the death screen wants a death room that isn't loaded.
+// The Death Cat and Mystic Shop keeper rooms only exist during a crusade.
 internal static class DeathRoomSafetyPatch
 {
-    // Asks whether the room is loaded, since the player's location doesn't reliably say whether
-    // this is a crusade. Both rooms sit inactive until played, so the search includes inactive.
+    // The player's location doesn't reliably say whether this is a crusade.
+    // Includes inactive objects: both rooms sit inactive until played.
     private static bool RoomIsInScene<T>() where T : Object =>
         Object.FindObjectOfType<T>(true) != null;
 
@@ -19,8 +18,8 @@ internal static class DeathRoomSafetyPatch
         Time.timeScale = 1f;
         Log.LogInfo($"[AP] Died where there is no {room}. Returning to base instead.");
 
-        // ToShip doesn't update CurrentLocation, and the world map won't travel to the location
-        // it holds (UIWorldMapMenuController.cs:182), so it has to say Base.
+        // ToShip doesn't set CurrentLocation.
+        // The world map won't travel to the current location (UIWorldMapMenuController :182).
         DataManager.Instance.CurrentLocation = FollowerLocation.Base;
 
         GameManager.ToShip("Base Biome 1", 2f, MMTransition.Effect.BlackFade);
@@ -29,7 +28,6 @@ internal static class DeathRoomSafetyPatch
     [HarmonyPatch(typeof(DeathCatRoomManager), nameof(DeathCatRoomManager.Play))]
     internal static class DeathCatRoom
     {
-        // Falling through gives the vanilla black screen for one death, which beats breaking all.
         [HarmonyPrefix]
         private static bool Prefix()
         {
@@ -52,8 +50,8 @@ internal static class DeathRoomSafetyPatch
         }
     }
 
-    // Checked before the Death Cat room, and its condition is story progress only, with no test
-    // for where the player is. So any death anywhere can be routed here.
+    // Checked before the Death Cat room (UIDeathScreenOverlayController :450).
+    // Its condition is story progress only. Any death anywhere can land here.
     [HarmonyPatch(typeof(MysticShopKeeperManager), nameof(MysticShopKeeperManager.Play))]
     internal static class MysticShop
     {
@@ -79,8 +77,8 @@ internal static class DeathRoomSafetyPatch
             }
         }
 
-        // The line after Play() reads MysticShopKeeperManager.Instance.transform, so skipping the
-        // room isn't enough. The stand-in starts inactive so the real room's startup never runs.
+        // The line after Play() reads MysticShopKeeperManager.Instance.transform (:457).
+        // Inactive stand-in, the real room's startup never runs.
         private static void StubInstance()
         {
             if (MysticShopKeeperManager.Instance != null)

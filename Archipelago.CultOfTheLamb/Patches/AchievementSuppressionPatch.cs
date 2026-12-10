@@ -3,19 +3,17 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Holds back Steam achievements for players who don't want them handed out by the multiworld.
-// The game has no setting to turn them off.
+// Holds back Steam achievements unless the seed's allow_achievements is on.
 internal static class AchievementSuppression
 {
     internal static bool BlockAchievements { get; private set; }
 
-    // Set while a session's own setting applies. Without one, a save Archipelago has played is
-    // held back anyway: the game re-checks every achievement on each scene load
-    // (GameManager.cs:262, :280), so loading in before connecting would unlock them.
+    // True once the connected seed's setting applies, else any save Archipelago has played holds them.
+    // GameManager (:262, :280) re-checks every achievement on scene load, even before connecting.
     private static bool sessionDecided;
 
-    // The game re-asks for every earned achievement on each scene load, so this climbs steadily
-    // and only the first block is logged. The F9 dump shows the count.
+    // Achievements held back this session, shown in the F9 dump.
+    // Only the first is logged. The game re-asks for every earned one on each scene load.
     internal static int HeldBack { get; private set; }
 
     internal static void Apply(bool allowAchievements)
@@ -42,8 +40,7 @@ internal static class AchievementSuppression
     [HarmonyPatch(typeof(AchievementsWrapper), nameof(AchievementsWrapper.UnlockAchievement))]
     internal static class AchievementsWrapperUnlockPatch
     {
-        // No parameters on purpose: naming the game's Achievement type would tie this to the
-        // assembly we compile against and break if the game changes it.
+        // No parameters on purpose: naming the game's Achievement type breaks if the game changes it.
         [HarmonyPrefix]
         private static bool Prefix()
         {

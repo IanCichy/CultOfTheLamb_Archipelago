@@ -6,14 +6,14 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Badges the save select rows Archipelago has played on, since AP saves must stay connected and
-// players need to tell them apart. Reads AppliedItemStore, because the menu has no save loaded.
+// Badges the save select rows Archipelago has played on.
+// Reads AppliedItemStore. The menu has no save loaded.
 [HarmonyPatch]
 internal static class SaveSlotApBadgePatch
 {
     private const string BadgeName = "ArchipelagoSaveBadge";
 
-    // Moves the clone clear of the completion badge, so a beaten AP save shows both
+    // Moves the clone clear of the completion badge. A beaten AP save shows both
     private static readonly Vector3 Offset = new(-46f, 0f, 0f);
 
     private const float ScaleUp = 1.4f;
@@ -35,8 +35,8 @@ internal static class SaveSlotApBadgePatch
         Apply(__instance);
     }
 
-    // A deleted save's row turns empty, and the game hides only its own badges there. Each
-    // subclass has its own override, so all three need hooking.
+    // Hides the badge when a deleted save's row turns empty.
+    // Each subclass overrides SetupEmptySlot. All three are patched.
     [HarmonyPatch(typeof(SaveSlotButton_Load), "SetupEmptySlot")]
     [HarmonyPostfix]
     private static void LoadEmpty_Postfix(SaveSlotButtonBase __instance)
@@ -70,7 +70,6 @@ internal static class SaveSlotApBadgePatch
         }
     }
 
-    // A throw here would leave the save menu half built
     private static void Apply(SaveSlotButtonBase slot)
     {
         try
@@ -91,7 +90,7 @@ internal static class SaveSlotApBadgePatch
             return;
         }
 
-        // slot.transform only finds direct children, so searching it spawns a new badge each time.
+        // The donor's parent, not slot.transform. Find only checks direct children.
         var parent = donor.transform.parent;
         var existing = parent == null ? null : parent.Find(BadgeName);
         if (existing != null)
@@ -109,7 +108,7 @@ internal static class SaveSlotApBadgePatch
         badge.name = BadgeName;
         badge.transform.localPosition = donor.transform.localPosition + Offset;
 
-        // Bigger than the crow, since our pale ring is hard to see at its size
+        // Bigger than the crow. Our pale ring is hard to see at its size.
         badge.transform.localScale = donor.transform.localScale * ScaleUp;
 
         // In case the prefab carries a faded group we can't see
@@ -127,7 +126,7 @@ internal static class SaveSlotApBadgePatch
         badge.SetActive(true);
     }
 
-    // Every image, or the clone still looks like the beaten badge. False when our sprite is missing.
+    // Swaps every image to the AP icon. False when our sprite is missing.
     private static bool SwapSprite(GameObject badge)
     {
         var sprite = ApAssets.IconSprite();

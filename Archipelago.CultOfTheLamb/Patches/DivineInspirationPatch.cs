@@ -5,23 +5,23 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Patches the AbilityPoints setter rather than where PlayerFarming adds a point, since the
-// setter catches every path that earns one.
+// Turns earned Divine Inspiration points into checks, and withholds them when points come from the multiworld.
+// Patches the AbilityPoints setter, which every earning path goes through.
+// Also caps the Devotion cost and keeps the meter filling while checks remain.
 internal static class DivineInspirationPatch
 {
-    // Filling the meter is what earns the check, whether or not the point is kept.
+    // Fires each time the meter fills, whether or not the point is kept.
     internal static Action PointEarned;
 
     internal static bool WithholdPoints;
 
-    // Without this, a point from the multiworld would pay out a check and double-count.
+    // True while granting a multiworld point. Those don't pay out a check.
     private static bool granting;
 
     private static bool loggedTemplePoint;
 
     internal static int CheckCount;
 
-    // Withholding is otherwise silent, so there would be no way to tell it from a bug.
     private static bool loggedFirstWithhold;
 
     internal static void ResetWithholdLog()
@@ -29,10 +29,11 @@ internal static class DivineInspirationPatch
         loggedFirstWithhold = false;
     }
 
+    // Max Devotion per point from slot data, 0 for the game's own curve.
     internal static int DevotionCap;
 
-    // The game can't be played without a Temple and it costs a point, so one gets through.
-    // Not gated on the tutorial, since Quick Start skips it and would wait on the multiworld.
+    // One point gets through for the Temple. The game can't be played without one.
+    // Not gated on the tutorial, Quick Start skips it.
     private static bool TempleNeedsAPoint =>
         UpgradeSystem.AbilityPoints < 1
         && !UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Building_Temple);
@@ -55,7 +56,7 @@ internal static class DivineInspirationPatch
         }
     }
 
-    // Decreases always pass through, or the player could not spend granted points.
+    // Decreases always pass, or the player couldn't spend granted points.
     [HarmonyPatch(typeof(UpgradeSystem), nameof(UpgradeSystem.AbilityPoints),
         MethodType.Setter)]
     internal static class AbilityPointSetter
@@ -104,8 +105,8 @@ internal static class DivineInspirationPatch
         }
     }
 
-    // Vanilla climbs to 465, roughly 24,000 Devotion for the whole tree, so capping only the top
-    // leaves the early curve alone.
+    // Caps the Devotion each point costs.
+    // Vanilla climbs to 465, roughly 24,000 Devotion for the whole tree. The early curve is untouched.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.GetTargetXP))]
     internal static class DevotionCost
     {
@@ -129,9 +130,8 @@ internal static class DivineInspirationPatch
         }
     }
 
-    // Keeps the meter fillable while checks remain, since the multiworld can finish the tree
-    // first. Not while a point is held, or the Shrine opens the tree instead of paying out
-    // (BuildingShrine.cs:444-456).
+    // Keeps the meter fillable while checks remain. The multiworld can finish the tree first.
+    // Not while a point is held, or the Shrine opens the tree instead of paying out (BuildingShrine :444).
     [HarmonyPatch(typeof(GameManager), nameof(GameManager.HasUnlockAvailable))]
     internal static class KeepMeterFilling
     {

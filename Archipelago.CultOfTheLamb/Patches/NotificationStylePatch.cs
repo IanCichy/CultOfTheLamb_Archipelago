@@ -7,26 +7,26 @@ using UnityEngine.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Makes AP popups stay up longer and glow in the mod's colors. Done in Configure, the first point
-// the popup exists with its loc key in scope, since PlayGenericNotification only starts a coroutine.
+// Makes AP popups stay up longer and glow in the mod's colors.
+// Patches NotificationGeneric.Configure, the first point the popup exists with its loc key.
 [HarmonyPatch]
 internal static class NotificationStylePatch
 {
     // Vanilla's 3s is too short to read a check name mid-crusade. The game uses 10s for Winter flair.
     private const float OnScreenSeconds = 12f;
 
-    // The info color, since every other color means a send or an item type.
+    // The info color. Every other color means a send or an item type.
     private static readonly Color DefaultGlow = ApColors.Info;
 
-    // Popups are pooled, so a tinted one is restored before the game reuses it.
+    // Each graphic's original color. Popups are pooled and restored before reuse.
     private static readonly Dictionary<Graphic, Color> originalColors = new();
 
-    // Image.color multiplies, and the flair's COTL/FX_ParticleMaster_A_UI shader _Color is a teal
-    // with almost no red, so warm colors vanish. The glow is written into the shader instead.
+    // The glow goes into the flair shader's _Color (COTL/FX_ParticleMaster_A_UI).
+    // Image.color multiplies with that teal. It has almost no red, and warm colors vanish.
     private static readonly int ShaderColor = Shader.PropertyToID("_Color");
 
-    // One copy per color, since two popups can be up at once. The prefab's own material is shared
-    // with the game's other notifications, so it is never written to.
+    // One material copy per glow color. Two popups can be up at once.
+    // The prefab's own material is shared with the game's other notifications and is never written to.
     private static readonly Dictionary<int, Material> glowMaterials = new();
 
     private static readonly Dictionary<Graphic, Material> originalMaterials = new();
@@ -41,26 +41,26 @@ internal static class NotificationStylePatch
     [HarmonyPostfix]
     private static void Configure_Postfix(NotificationGeneric __instance, string locKey)
     {
-        // Only AP messages use this prefix, and Configure is handed the loc key, not the text.
+        // Only AP messages use this prefix. Configure gets the loc key, not the text.
         var mine = locKey != null
             && locKey.StartsWith(ApNotification.TermPrefix, StringComparison.Ordinal);
 
-        // A postfix, because Configure resets _overrideScreenDuration to -1f first. Non-AP popups
-        // keep that value, which is the vanilla 3s path.
+        // A postfix: Configure resets _overrideScreenDuration to -1f (NotificationBase :24).
+        // Non-AP popups keep -1f, the vanilla 3s.
         if (mine)
         {
             __instance.SetOverrideShowDuration(OnScreenSeconds);
         }
 
-        // Carried on a side table keyed by loc key, because Configure is handed nothing else.
+        // ApNotification keeps the glow by loc key. Configure gets nothing else.
         Recolor(__instance, mine ? ApNotification.GlowFor(locKey) ?? DefaultGlow : null,
             mine && ApNotification.IsRainbow(locKey));
     }
 
-    // A null glow restores the original, which is what the caches are for.
+    // Tints the popup's positive flair. A null glow restores the original.
     private static void Recolor(NotificationBase notification, Color? glow, bool rainbow = false)
     {
-        // First, so a pooled popup reused for a game message doesn't keep the old rainbow.
+        // First: a pooled popup reused for a game message drops the old rainbow.
         StopRainbow(notification);
 
         GameObject flair;
@@ -70,7 +70,6 @@ internal static class NotificationStylePatch
         }
         catch (Exception e)
         {
-            // A prefab variant without the field would otherwise throw once per notification.
             Log.LogWarning($"[AP] Couldn't reach the notification's positive flair: {e.Message}");
             return;
         }
@@ -80,12 +79,11 @@ internal static class NotificationStylePatch
             return;
         }
 
-        // Notifications are uGUI (SpawnUI), not SpriteRenderers. Inactive included because
-        // Configure turns the flair on for Positive only, in no guaranteed order.
+        // Notifications are uGUI (SpawnUI), not SpriteRenderers.
+        // Includes inactive: Configure only turns the flair on for Positive.
         var graphics = flair.GetComponentsInChildren<Graphic>(includeInactive: true);
 
-        // _positiveFlair is a serialized prefab reference the decompile can't show, so this logs
-        // once what it holds.
+        // Logs once what _positiveFlair holds. It's a prefab reference the decompile can't show.
         if (glow != null && !loggedFlairContents)
         {
             loggedFlairContents = true;
@@ -132,10 +130,10 @@ internal static class NotificationStylePatch
 
     private const float RainbowSeconds = 3f;
 
-    // One shared material, since the hue comes from the clock and every rainbow popup matches.
+    // One shared material. The hue comes from the clock and every rainbow popup matches.
     private static Material rainbowMaterial;
 
-    // The cycle running on each popup, so a reused one can be stopped
+    // The cycle running on each popup. Stopped when the popup is reused
     private static readonly Dictionary<NotificationBase, Coroutine> rainbows = new();
 
     private static void StopRainbow(NotificationBase notification)
@@ -150,7 +148,7 @@ internal static class NotificationStylePatch
         }
     }
 
-    // Unscaled, since a popup can be up while paused. Ends when the popup is disabled.
+    // Unscaled time, a popup can be up while paused. Ends when the popup is disabled.
     private static IEnumerator Rainbow(Graphic[] graphics)
     {
         while (true)

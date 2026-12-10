@@ -3,14 +3,13 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// The save data is never touched, unlike TarotService. Emptying WeaponPool withholds nothing:
-// GetRandomWeaponInPool opens with a ladder that hands over the first weapon you don't own on the
-// first floor of every run, so a revoked weapon is force-fed straight back. Leaving the pool alone
-// also keeps three count-sensitive checks honest (Interaction_Chest's second podium,
-// BiomeGenerator's weapon room, AccessibilitySettings' Force Weapon control).
+// Swaps each weapon and curse the game offers for one the seed allows, and reports equips.
+// WeaponPool is left alone. On a run's first floor GetRandomWeaponInPool (DataManager :2763)
+// hands back the next missing weapon in a fixed order, some gated on Bishops beaten.
+// Interaction_Chest, BiomeGenerator and the Force Weapon setting also count the pool.
 internal static class EquipmentPoolPatch
 {
-    // Given the weapon the game chose, the one it's allowed to hand over
+    // Given the weapon the game chose, returns the one it's allowed to hand over
     internal static Func<EquipmentType, EquipmentType> SubstituteWeapon;
 
     internal static Func<EquipmentType, EquipmentType> SubstituteCurse;
@@ -20,14 +19,14 @@ internal static class EquipmentPoolPatch
 
     internal static Func<int> CurseOfferCount;
 
-    // Called when a weapon is equipped, which is what sends its check
+    // Called when a weapon is equipped. Equipping sends its check.
     internal static Action<EquipmentType> WeaponEquipped;
 
     internal static Action<EquipmentType> CurseEquipped;
 
-    // Every weapon podium, chest and choice room in the game. A postfix, because the original
-    // carries legendary gating, the Fervour lockout, ForcedStartingWeapon, the Cowboy fleece
-    // branch, and the Force Weapon setting.
+    // Every weapon podium, chest and choice room in the game.
+    // A postfix: the original handles legendary gating, the Fervour lockout,
+    // ForcedStartingWeapon, the Cowboy fleece and the Force Weapon setting.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.GetRandomWeaponInPool))]
     internal static class WeaponSelection
     {
@@ -60,9 +59,8 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    // The one site that indexes WeaponPool directly rather than going through
-    // GetRandomWeaponInPool (FoundItemPickUp.cs:118). The sprite has to be reassigned too, since
-    // GetWeapon sets it from TypeOfWeapon before returning.
+    // The one site that indexes WeaponPool directly (FoundItemPickUp :118).
+    // Reassigns the sprite too. GetWeapon sets it before returning.
     [HarmonyPatch(typeof(FoundItemPickUp), "GetWeapon")]
     internal static class FoundWeapon
     {
@@ -86,7 +84,7 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    // The curse-side counterpart (FoundItemPickUp.cs:148).
+    // The curse version (FoundItemPickUp :148).
     [HarmonyPatch(typeof(FoundItemPickUp), "GetCurse")]
     internal static class FoundCurse
     {
@@ -110,7 +108,6 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    // Swallows a missing sprite, since a wrong icon beats an exception inside a pickup's setup
     private static void RefreshSprite(FoundItemPickUp pickup, EquipmentType type)
     {
         try
@@ -127,9 +124,8 @@ internal static class EquipmentPoolPatch
         }
     }
 
-    // The funnel every equip route ends at, including FoundItemPickUp. This sends the check, not
-    // the four sites that add to WeaponPool: those bypass DataManager.AddWeapon so
-    // OnWeaponUnlocked never fires, and on an established save the pool already holds everything.
+    // Every equip route ends here, including FoundItemPickUp.
+    // The code that adds to WeaponPool skips DataManager.AddWeapon. OnWeaponUnlocked doesn't fire.
     [HarmonyPatch(typeof(PlayerWeapon), nameof(PlayerWeapon.SetWeapon))]
     internal static class WeaponEquip
     {

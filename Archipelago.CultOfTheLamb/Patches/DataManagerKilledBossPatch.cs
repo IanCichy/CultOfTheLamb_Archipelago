@@ -3,22 +3,20 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// AddKilledBoss is the only writer to KilledBosses, so this covers every miniboss, Witness and
-// "_P2" variant (DcplIdx 3a). Bishops live in BossesCompleted instead (InteractionMonsterHeartPatch),
-// and every caller already skips Endless mode.
+// Reports each new boss kill AddKilledBoss records
+// Covers minibosses, Witnesses and "_P2" variants (DcplIdx 3a)
+// Bishops are in BossesCompleted instead (InteractionMonsterHeartPatch)
 [HarmonyPatch(typeof(DataManager))]
 internal static class DataManagerKilledBossPatch
 {
     // Fires with the internal boss key (e.g. "Boss Beholder 1_P2"), only for a new kill
     internal static event Action<string> OnBossKillRecorded;
 
-    // AddKilledBoss is called on every re-kill but dedups internally, so the prefix records
-    // whether this kill is new.
+    // AddKilledBoss runs on every re-kill. The prefix records whether this one is new
     [HarmonyPatch(nameof(DataManager.AddKilledBoss))]
     [HarmonyPrefix]
     private static void AddKilledBoss_Prefix(DataManager __instance, string BossSkin, out bool __state)
     {
-        // Never throws, since that would stop the game recording the kill at all
         __state = false;
         try
         {
@@ -42,7 +40,6 @@ internal static class DataManagerKilledBossPatch
 
         Log.LogInfo($"[AP] Boss kill recorded: \"{BossSkin}\"");
 
-        // This runs inside the boss death, so a failed send must not leave the fight unresolved
         try
         {
             OnBossKillRecorded?.Invoke(BossSkin);

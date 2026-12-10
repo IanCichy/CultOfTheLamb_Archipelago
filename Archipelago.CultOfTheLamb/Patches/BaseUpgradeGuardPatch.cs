@@ -5,25 +5,26 @@ using Lamb.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// UpgradeBaseRoutine blocks menus and deactivates every player (BiomeBaseManager.cs:915-918) before
-// it checks anything, so a throw for want of a Shrine strands the player. Granted upgrades drain
-// at the next reveal, which can be off-base (RelicsUnlockRoom.cs:94, RatauHomeShop.cs:55), so the
-// upgrade is delayed until the base is live rather than skipped.
+// Guards the Temple upgrade cutscene, BiomeBaseManager.UpgradeBase.
+// Holds an upgrade until the base and player are ready, and never builds a lower tier.
+// Rebuilds a base that's behind the highest tier owned.
+// Gives control back if the cutscene throws.
 [HarmonyPatch]
 internal static class BaseUpgradeGuardPatch
 {
-    // Only one slot, and UnlockAbility does no prerequisite check, so a second upgrade overwrites
-    // this. The downgrade branch and RepairIfBehind cover that case.
+    // One upgrade waiting until the base and player are ready (no Temple yet, mid-teleport)
+    // A later tier replaces it
     private static UpgradeSystem.Type? deferred;
 
     private static bool loggedWaiting;
 
+    // Once per session. A repair that doesn't take would replay the cutscene every tick
     private static bool repairAttempted;
 
     private static readonly MethodInfo UpgradeBaseMethod =
         AccessTools.Method(typeof(BiomeBaseManager), "UpgradeBase");
 
-    // BiomeBaseManager.cs:904-910
+    // Only Temple tiers start the cutscene (BiomeBaseManager (:904-910))
     private static bool StartsTheRoutine(UpgradeSystem.Type type) =>
         TierOf(type) > 0;
 
@@ -35,6 +36,7 @@ internal static class BaseUpgradeGuardPatch
         _ => 0,
     };
 
+    // Tier of the Temple standing in the base, 0 if there is none
     private static int CurrentTier()
     {
         var temples = StructureManager.GetAllStructuresOfType<Structures_Temple>();
@@ -52,7 +54,7 @@ internal static class BaseUpgradeGuardPatch
         };
     }
 
-    // Nullable because UpgradeSystem.Type has no None member
+    // Highest Temple tier unlocked, else null (UpgradeSystem.Type has no None)
     private static UpgradeSystem.Type? HighestOwnedTier()
     {
         if (UpgradeSystem.GetUnlocked(UpgradeSystem.Type.Temple_IV))
@@ -73,9 +75,8 @@ internal static class BaseUpgradeGuardPatch
         return null;
     }
 
-    // The routine indexes Shrine and Temple unguarded (BiomeBaseManager.cs:920 and :994), and a new
-    // save has a Shrine but no Temple. Menus are checked since the camera sequence should not
-    // start under an open menu.
+    // The cutscene needs a Shrine and a Temple (BiomeBaseManager (:920, :994)) and no blocked menus
+    // A new save has a Shrine but no Temple
     private static bool BaseIsReady()
     {
         if (BuildingShrine.Shrines == null || BuildingShrine.Shrines.Count == 0)
@@ -93,9 +94,9 @@ internal static class BaseUpgradeGuardPatch
         return ui == null || !ui.ForceBlockMenus;
     }
 
-    // The teleporter holds an arriving player in a black silhouette
-    // (Interaction_BaseTeleporter.cs:328-329) cleared by its warp-in-burst_end event (:378-385).
-    // Starting the upgrade in that window swallows the event and the silhouette sticks.
+    // Every player is idle or walking
+    // A teleport arrival is a silhouette until its end event (Interaction_BaseTeleporter (:328, :378))
+    // Starting the cutscene in that window leaves the silhouette stuck
     private static bool PlayerIsFree()
     {
         if (PlayerFarming.players == null || PlayerFarming.players.Count == 0)
@@ -121,6 +122,7 @@ internal static class BaseUpgradeGuardPatch
         return true;
     }
 
+    // Runs the upgrade, holds it until the base is ready, or blocks one that would lower the tier
     [HarmonyPatch(typeof(BiomeBaseManager), "UpgradeBase")]
     [HarmonyPrefix]
     private static bool UpgradeBase_Prefix(UpgradeSystem.Type upgradeType)
@@ -130,16 +132,14 @@ internal static class BaseUpgradeGuardPatch
             return true;
         }
 
-        // The routine places whatever tier it is handed, so a tier at or below the current one
-        // downgrades the base. Multiworld tiers can arrive out of order and wait in
-        // UnlocksToReveal, so a queued Building_Temple2 could rebuild a tier IV base as II.
+        // The routine builds whatever tier it's given
+        // Tiers can arrive out of order. A late Building_Temple2 would rebuild a tier IV base as II
         var requested = TierOf(upgradeType);
         var current = CurrentTier();
 
         if (current > 0 && requested <= current)
         {
-            // Re-runs the highest tier owned instead of refusing, which repairs structures that
-            // fell behind the record.
+            // Runs the highest tier owned instead, which also repairs a base that fell behind
             var highest = HighestOwnedTier();
 
             if (highest != null && TierOf(highest.Value) > current && BaseIsReady())
@@ -170,7 +170,7 @@ internal static class BaseUpgradeGuardPatch
         return false;
     }
 
-    // The upgrade is a multi-second animation, so the once-a-second tick is often enough
+    // Runs the held upgrade once the base and player are ready, else checks for a repair
     internal static void Tick()
     {
         if (deferred == null)
@@ -179,7 +179,6 @@ internal static class BaseUpgradeGuardPatch
             return;
         }
 
-        // This starts the cutscene on its own timing, which can land mid-arrival at the base
         if (!BaseIsReady() || !PlayerIsFree())
         {
             if (!loggedWaiting)
@@ -192,8 +191,7 @@ internal static class BaseUpgradeGuardPatch
 
         var upgrade = deferred.Value;
 
-        // Cleared before the call because the routine re-enters UnlockAbility for the paired
-        // Shrine tier.
+        // Cleared first: the routine calls UnlockAbility again for the paired Shrine tier
         deferred = null;
         loggedWaiting = false;
 
@@ -209,9 +207,8 @@ internal static class BaseUpgradeGuardPatch
         UpgradeBaseMethod.Invoke(manager, new object[] { upgrade });
     }
 
-    // Needed because the prefix's repair branch only runs when something calls UpgradeBase, and
-    // nothing in UnlocksToReveal may be left to. Once per session, since a repair that doesn't
-    // take would re-fire the cutscene every tick.
+    // Queues the highest tier owned if the base is built below it
+    // The prefix only repairs when something calls UpgradeBase, which may never happen
     private static void RepairIfBehind()
     {
         if (repairAttempted || !BaseIsReady())
@@ -238,8 +235,8 @@ internal static class BaseUpgradeGuardPatch
         loggedWaiting = false;
     }
 
-    // Patched by hand against the iterator's MoveNext, since MethodType.Enumerator would need its
-    // own nested class next to this one's method-level targets.
+    // Adds a finalizer to UpgradeBaseRoutine that gives control back if it throws
+    // Patched by hand: MethodType.Enumerator would need its own nested class
     internal static void ApplyRoutineFinalizer(Harmony harmony)
     {
         try
@@ -264,8 +261,8 @@ internal static class BaseUpgradeGuardPatch
         }
     }
 
-    // Gives back the menus and players the routine took, then swallows the exception, since
-    // rethrowing just breaks the same coroutine again.
+    // Gives back the menus, players and camera the routine took, then swallows the exception
+    // Rethrowing would just break the same coroutine again
     private static Exception RoutineFinalizer(Exception __exception)
     {
         if (__exception == null)
@@ -293,8 +290,8 @@ internal static class BaseUpgradeGuardPatch
 
                 player.gameObject.SetActive(true);
 
-                // :991 sets CustomAnimation right before the Temple lookup at :994, so
-                // reactivation alone leaves the player unable to move.
+                // The routine sets CustomAnimation (BiomeBaseManager (:991)) before the Temple lookup
+                // Without this the player can't move
                 if (player.state != null)
                 {
                     player.state.CURRENT_STATE = StateMachine.State.Idle;
@@ -306,7 +303,7 @@ internal static class BaseUpgradeGuardPatch
                 }
             }
 
-            // :938 pins the camera to the shrine, and the failure path never undoes it
+            // The routine pins the camera to the shrine (:938) and never unpins it on failure
             var camera = GameManager.GetInstance()?.CamFollowTarget;
             if (camera != null)
             {

@@ -3,9 +3,8 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Debug only. Opens the crusade and ritual doors without their Follower requirement, so Narinder
-// can be reached without a full playthrough. The real fix is a planned remove_follower_gates
-// option. Off until Ctrl+F2 turns it on, and then on until restart.
+// Debug only. Opens the crusade and ritual doors without their Follower requirement.
+// Off until Ctrl+F2 turns it on, then on until restart.
 internal static class FollowerGateBypassPatch
 {
     internal static bool Enabled;
@@ -23,13 +22,12 @@ internal static class DungeonDoorFollowerGatePatch
     }
 }
 
-// The Narinder ritual pool is a different class with its own 20-Follower requirement. Zeroes
-// TargetFollowerCount as well as setting EnoughFollowers, because GetLabel recomputes the flag
-// from the field and would otherwise still render "1 / 20" in red. Both are private.
+// Same for the ritual before Narinder, Interaction_DeathCatRitual.
+// GetLabel recomputes EnoughFollowers from TargetFollowerCount. OnInteract only reads the flag.
 [HarmonyPatch(typeof(Interaction_DeathCatRitual))]
 internal static class DeathCatRitualFollowerGatePatch
 {
-    // Priority.Last runs these after NarinderRitualPatch's prefixes, so 0 wins while the key is on.
+    // Priority.Last runs these after NarinderRitualPatch's prefixes. 0 wins while the key is on.
     [HarmonyPatch("GetLabel")]
     [HarmonyPrefix]
     [HarmonyPriority(Priority.Last)]

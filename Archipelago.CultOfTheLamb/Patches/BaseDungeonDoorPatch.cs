@@ -5,19 +5,19 @@ using UnityEngine;
 namespace Archipelago.CultOfTheLamb.Patches;
 
 // Holds AP-locked region doors shut.
+// Re-locks them on enable, blocks the interaction and labels the door with its key item.
 [HarmonyPatch(typeof(Interaction_BaseDungeonDoor))]
 internal static class BaseDungeonDoorPatch
 {
     private const float ExplanationCooldownSeconds = 8f;
     private static float nextExplanation;
 
-    // Strips AP-locked regions out of the save set before the door reads it
+    // Strips AP-locked regions out of the save set before the door reads it.
+    // A door left Unlocked opens its collider and OnInteract never runs.
     [HarmonyPatch("OnEnableInteraction")]
     [HarmonyPrefix]
     private static void OnEnableInteraction_Prefix(Interaction_BaseDungeonDoor __instance)
     {
-        // A throw here would leave the door half set up. A failed re-lock leaves Unlocked true,
-        // and OpenDoor then opens the collider, so the OnInteract guard below never runs.
         try
         {
             ReLock(__instance);
@@ -57,7 +57,6 @@ internal static class BaseDungeonDoorPatch
         }
         catch (Exception e)
         {
-            // A logic hole beats a door that can never be used again
             Log.LogWarning($"[AP] Couldn't tell whether a region door is locked, so the vanilla "
                 + $"interaction stands: {e}");
             return true;
@@ -75,7 +74,7 @@ internal static class BaseDungeonDoorPatch
 
         AudioManager.Instance?.PlayOneShot("event:/ui/negative_feedback", __instance.transform.position);
 
-        // Throttled since the interact button can be mashed
+        // Throttled, the interact button can be mashed
         if (Time.unscaledTime >= nextExplanation)
         {
             nextExplanation = Time.unscaledTime + ExplanationCooldownSeconds;
@@ -88,8 +87,7 @@ internal static class BaseDungeonDoorPatch
         return false;
     }
 
-    // The default label shows the follower cost, which makes a sealed door look like it just
-    // needs more followers.
+    // Replaces the follower cost label with the key item the door needs.
     [HarmonyPatch(nameof(Interaction_BaseDungeonDoor.GetLabel))]
     [HarmonyPostfix]
     private static void GetLabel_Postfix(Interaction_BaseDungeonDoor __instance)

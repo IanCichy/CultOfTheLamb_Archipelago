@@ -3,9 +3,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// The game's OnBuildComplete is a parameterless Action, so Build() is patched to learn the type.
-// Simple and multi-stage buildings use separate classes, so both are patched. Decorations are
-// filtered by BuildingService's buildingLocations map, not here.
+// Reports each finished building. BuildingService sends its check if it has one
+// Simple and multi-stage buildings use separate classes, both patched
+// Also caps build time to the seed's setting
 internal static class StructureBuildPatch
 {
     internal static Action<StructureBrain.TYPES> Built;
@@ -30,7 +30,6 @@ internal static class StructureBuildPatch
         }
     }
 
-    // A failed send shouldn't leave a building half finished in the player's base.
     private static void Report(StructuresData data)
     {
         if (data == null)
@@ -53,7 +52,7 @@ internal static class StructureBuildPatch
 
     // BuildDurationGameMinutes is a progress total, not a duration: a hammer swing adds a flat 5.
     // Only 4 of the apworld's buildings have an explicit value and the other 21 take the 300
-    // default, so a cap of 30 (six swings) flattens most building checks.
+    // default. A cap of 30 (six swings) flattens most building checks.
     [HarmonyPatch(typeof(StructuresData), nameof(StructuresData.BuildDurationGameMinutes))]
     internal static class BuildDuration
     {

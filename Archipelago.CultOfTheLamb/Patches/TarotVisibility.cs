@@ -5,17 +5,16 @@ using Lamb.UI;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Lends Archipelago cards to PlayerFoundTrinkets for one call so the draw pool and collection
-// screen see them, keeping the game's own filtering intact (see ManagedCollection for why). Other
-// readers are left alone on purpose, since the all-tarots achievement writes a permanent unlock.
+// Adds the granted Archipelago cards to PlayerFoundTrinkets for one call, then takes them back.
+// Only the draw pool and the collection screen see them. The game's own filtering still applies.
+// Other readers are left alone on purpose. The all-tarots achievement writes a permanent unlock.
 internal static class TarotVisibility
 {
     // Set by TarotService while connected, null otherwise
     internal static Func<IEnumerable<TarotCards.Card>> GrantedCards;
 
-    // Returns exactly the cards it added, so Take removes only those. Catching here means a
-    // partial failure still hands back what was added, since a card left on loan is a permanent
-    // unlock in the save.
+    // Returns the cards it added. Take removes only those.
+    // A partial failure still returns what was added. A card left in the list is a permanent unlock.
     private static List<TarotCards.Card> Lend()
     {
         List<TarotCards.Card> lent = null;
@@ -91,7 +90,7 @@ internal static class TarotVisibility
             __state = Lend();
         }
 
-        // A finalizer so it still runs if the original throws
+        // A finalizer. Still runs if the original throws
         [HarmonyFinalizer]
         private static void Finalizer(List<TarotCards.Card> __state)
         {

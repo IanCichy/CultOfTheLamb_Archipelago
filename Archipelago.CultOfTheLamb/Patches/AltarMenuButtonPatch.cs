@@ -8,15 +8,15 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Adds an Archipelago entry to the Temple Altar menu that opens the sermon tree viewer. The altar
-// is where players already look at what the Crown has given them.
+// Adds an Archipelago entry to the Temple Altar menu.
+// It opens the sermon tree viewer.
 [HarmonyPatch(typeof(UIAltarMenuController))]
 internal static class AltarMenuButtonPatch
 {
     private const string ButtonName = "ArchipelagoSermonsButton";
 
-    // The label width comes from the cloned button, sized for eight characters, so TMP would wrap
-    // "Archipelago" mid word. Widening it would overlap Crown and Rituals (icons are ~130px apart).
+    // The cloned label fits about eight characters.
+    // Widening it would overlap Crown and Rituals (icons are ~130px apart).
     private const string ButtonLabel = "AP";
 
     private const string ButtonDescription =
@@ -38,7 +38,6 @@ internal static class AltarMenuButtonPatch
     [HarmonyPostfix]
     private static void Start_Postfix(UIAltarMenuController __instance)
     {
-        // A throw in a Start postfix leaves the menu half-wired, which is worse than no button.
         try
         {
             AddButton(__instance);
@@ -88,7 +87,7 @@ internal static class AltarMenuButtonPatch
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(() => OnClicked(menu));
 
-        // OnSelected is assigned at runtime rather than serialized, so the clone starts with none.
+        // OnSelected isn't serialized. The clone starts with no handlers.
         button.OnSelected = () =>
         {
             var description = Description(menu);
@@ -103,12 +102,12 @@ internal static class AltarMenuButtonPatch
         Log.LogInfo("[AP] Added the Archipelago entry to the Temple Altar menu.");
     }
 
-    // Blocks a second click before the menu finishes hiding, which would stack another OnHidden
-    // handler whose Open call is refused, leaving nothing to reopen the altar.
+    // Blocks a second click while the menu is hiding.
+    // A second OnHidden handler would leave nothing to reopen the altar.
     private static bool opening;
 
-    // Mirrors Interaction_TempleAltar.DoCultUpgrade: hide the altar, open the next screen, and
-    // bring the altar back when it closes.
+    // Hides the altar, opens the viewer and brings the altar back when it closes.
+    // Same flow as Interaction_TempleAltar.DoCultUpgrade (:353).
     private static void OnClicked(UIAltarMenuController menu)
     {
         if (opening)
@@ -120,9 +119,7 @@ internal static class AltarMenuButtonPatch
 
         var altar = Interaction_TempleAltar.Instance;
 
-        // Waits for OnHidden because SetMenuInstance does nothing while the altar is still the
-        // current menu. The handler removes itself since OnHidden is never cleared and the menu
-        // is reused, which would otherwise open the viewer on every later altar close.
+        // Opens on OnHidden. SetMenuInstance does nothing while the altar is still the current menu.
         Action openViewer = null;
         openViewer = () =>
         {
@@ -133,26 +130,26 @@ internal static class AltarMenuButtonPatch
 
         MonoSingleton<UIManager>.Instance.ForceBlockMenus = false;
 
-        // Otherwise OnInteract's `if (!Activated)` guard silently drops the reopen
+        // OnInteract does nothing while Activated is true (Interaction_TempleAltar :132)
         if (altar != null)
         {
             altar.Activated = false;
         }
 
-        // Hide, not Cancel. Cancel raises DoCancel, which unpauses the sim, resets the camera and
-        // releases the followers.
+        // Hide, not Cancel.
+        // Cancel runs DoCancel, which unpauses the sim, resets the camera and releases the followers.
         menu.Hide(false);
 
-        // Deliberately unreverted: every later altar open focuses Player Upgrades, which sits
-        // directly above our entry.
+        // Left set: the next altar open focuses Player Upgrades, right above our entry.
         DefaultIndex() = PlayerUpgradesIndex;
     }
 
-    // Reopens one frame later, never inside OnHidden. The tree's OnHideCompleted still kills every
-    // tween after it, and UIManager only clears its current menu in its own later hide handler.
+    // Reopens one frame later, not inside OnHidden.
+    // The tree's OnHideCompleted kills every tween after it.
+    // UIManager clears its current menu in a later hide handler.
     private static void ReopenAltar(Interaction_TempleAltar altar)
     {
-        // Released here so every path out clears it, or the entry stays dead for the session.
+        // Cleared before any return, or the entry stays dead for the session.
         opening = false;
 
         if (altar == null)

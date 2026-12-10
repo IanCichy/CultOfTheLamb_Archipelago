@@ -3,9 +3,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Only the slot shops shopKeeperManager drives. The Mystic Shop, spider shop, seed shop and others
-// take payment themselves. Patched rather than using OnItemBought, which is per-instance and would
-// mean hooking every slot object as it spawns.
+// Reports purchases from the slot shops shopKeeperManager drives.
+// The Mystic Shop, spider shop, seed shop and others take payment themselves.
+// Patched, not OnItemBought. That event is per instance.
 [HarmonyPatch(typeof(Interaction_BuyItem))]
 internal static class ShopPurchasePatch
 {
@@ -15,8 +15,7 @@ internal static class ShopPurchasePatch
     [HarmonyPostfix]
     private static void Activate_Postfix(Interaction_BuyItem __instance)
     {
-        // customItemForSale entries are built at runtime and Activate() bails early for them, so
-        // there is nothing stable to key a location off.
+        // customItemForSale entries are built at runtime, with nothing stable to key a location off.
         if (__instance == null || __instance.customItemForSale)
         {
             return;

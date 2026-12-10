@@ -5,9 +5,9 @@ using Map;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Reports a real player death from the death screen, not HealthPlayer.OnPlayerDied, which also
-// fires on a co-op knockdown and on resurrections from The Deal, a Pyre or a Monolith. None of
-// those reach a death screen. Only the three-argument Show, since the other overload delegates.
+// Reports a real player death from the death screen.
+// HealthPlayer.OnPlayerDied also fires on co-op knockdowns and on The Deal, Pyre and Monolith revives.
+// Patches the three-argument Show. The other overload calls it.
 [HarmonyPatch(typeof(UIDeathScreenOverlayController), nameof(UIDeathScreenOverlayController.Show),
     typeof(UIDeathScreenOverlayController.Results), typeof(int), typeof(bool))]
 internal static class DeathScreenPatch
@@ -30,14 +30,13 @@ internal static class DeathScreenPatch
         }
         catch (Exception e)
         {
-            // Never take the death screen down with us
             Log.LogWarning($"[AP] Death notification failed: {e.Message}");
         }
     }
 
-    // The death screen draws a row of icons for the rooms you went through. With no crusade loaded
-    // it tries anyway and crashes, but only once you got past the first room. Matching that exactly
-    // keeps every other death on the normal path, where the same code runs the lost-item penalty.
+    // Zeroes the room icon row when there's no crusade loaded and the player got past the first room.
+    // The death screen crashes drawing it there.
+    // Every other death keeps the normal path, which also runs the lost-item penalty.
     private static void SkipLevelNodesOutsideACrusade(ref int levels)
     {
         if (levels <= 0 || MapManager.Instance != null)

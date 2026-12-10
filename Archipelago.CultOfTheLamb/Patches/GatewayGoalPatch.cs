@@ -3,21 +3,19 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Opens the Gateway early on an early_narinder seed. The door opens at DoorRoomChainProgress
-// 5 and steps from 4 to 5 by itself (BaseChainDoor.cs:117, :151, :178), so raising it to 4 plays
-// the vanilla final chain break without recording the skipped Bishops as beaten.
+// Opens the Gateway early on an early_narinder seed.
+// The door opens at DoorRoomChainProgress 5 and steps from 4 to 5 itself (BaseChainDoor :117, :151, :178).
+// Raising it to 4 plays the final chain break without marking the skipped Bishops beaten.
 [HarmonyPatch(typeof(BaseChainDoor), "OnEnable")]
 internal static class GatewayGoalPatch
 {
-    // 0 when this seed's goal doesn't use it. GoalService owns the writes, so a disconnected
-    // session leaves the door vanilla.
+    // Bishops needed, from GoalService. 0 when the goal doesn't use it or when disconnected.
     internal static int RequiredBishops { get; set; }
 
     private const int FinalChainStep = 4;
 
     private static void Prefix()
     {
-        // A throw here would escape the door's OnEnable and leave it without its player watcher.
         try
         {
             RaiseChainProgress();

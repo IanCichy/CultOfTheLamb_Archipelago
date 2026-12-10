@@ -3,9 +3,10 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Every reachable permanent unlock ends at TarotCards.UnlockTrinket or DataManager.UnlockTrinket,
-// so this covers all 85 unlock conditions. UnlockRandomTrinket (no callers yet) and
-// GameManager.Awake (:175-194, handled in TarotService.Tick) write PlayerFoundTrinkets directly.
+// Turns tarot card unlocks into checks.
+// Every reachable permanent unlock ends at TarotCards.UnlockTrinket or DataManager.UnlockTrinket.
+// UnlockRandomTrinket (no callers) and GameManager.Awake (:175) write PlayerFoundTrinkets directly.
+// TarotService.Tick handles the Awake one.
 [HarmonyPatch]
 internal static class TarotUnlockPatch
 {
@@ -17,7 +18,7 @@ internal static class TarotUnlockPatch
         Allow,
         SendCheck,
 
-        // Already accounted for, so swallowed without sending anything
+        // Already accounted for. Blocked without sending anything.
         Swallow,
     }
 
@@ -45,7 +46,6 @@ internal static class TarotUnlockPatch
         }
         catch (Exception e)
         {
-            // Up a card and down a check beats withholding a card nobody is going to send.
             Log.LogWarning($"[AP] Couldn't decide what to do about tarot card {card}, so the "
                 + $"game keeps it and no check is sent: {e}");
             return true;

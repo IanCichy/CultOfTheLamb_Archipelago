@@ -3,9 +3,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// A Bishop's heart being taken is the real "boss defeated" signal (DcplIdx 3). OnHeartTaken fires
-// right after DataManager.BossesCompleted.Add. Subscribing per instance beats patching the
-// coroutine that raises it, which has no clean boundary to postfix.
+// Reports a Bishop kill when its heart is taken (DcplIdx 3).
+// OnHeartTaken fires right after DataManager.BossesCompleted.Add (Interaction_MonsterHeart :195).
+// Subscribes per instance. The coroutine that raises it has no clean point to postfix.
 [HarmonyPatch(typeof(Interaction_MonsterHeart))]
 internal static class InteractionMonsterHeartPatch
 {
@@ -15,7 +15,6 @@ internal static class InteractionMonsterHeartPatch
     [HarmonyPostfix]
     private static void Start_Postfix(Interaction_MonsterHeart __instance)
     {
-        // Caught separately so a failed subscribe costs this heart its check, not the scene.
         try
         {
             __instance.OnHeartTaken += ReportDefeat;
@@ -29,8 +28,6 @@ internal static class InteractionMonsterHeartPatch
 
     private static void ReportDefeat()
     {
-        // Runs in the heart's coroutine after the reward is handed over, so a throw would only
-        // stop the heart destroying itself.
         try
         {
             OnBossDefeated?.Invoke(PlayerFarming.Location);

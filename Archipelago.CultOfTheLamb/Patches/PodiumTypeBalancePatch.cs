@@ -6,9 +6,9 @@ using HarmonyLib;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Interaction_WeaponChoice rerolls up to 50 times until its offer differs from the other podium,
-// and with one granted curse the fallback leaves a weapon in a curse-marked podium. Weapons and
-// curses share TypeOfWeapon, so a room with one of each always passes on the first try.
+// Splits a room's podiums between weapons and curses to fit what the seed can offer.
+// Interaction_WeaponChoice rerolls up to 50 times until its offer differs from the other podium.
+// With one granted curse that leaves a weapon in a curse podium. One of each always passes.
 [HarmonyPatch(typeof(Interaction_WeaponSelectionPodium),
     nameof(Interaction_WeaponSelectionPodium.OnEnableInteraction))]
 internal static class PodiumTypeBalancePatch
@@ -37,8 +37,8 @@ internal static class PodiumTypeBalancePatch
         }
     }
 
-    // Decides for the whole room, setting a neighbor's Type before its own coin flip. Runs for
-    // every podium, since only the last one sees every Type resolved.
+    // Decides for the whole room, setting a neighbor's Type before its own coin flip.
+    // Runs for every podium. Only the last one sees every Type resolved.
     private static void Decide(Interaction_WeaponSelectionPodium self)
     {
         if (EquipmentPoolPatch.WeaponOfferCount == null
@@ -95,8 +95,8 @@ internal static class PodiumTypeBalancePatch
         Rebalance(members, weapons, curses);
     }
 
-    // A podium that already rolled stays as it is. Ties go to Weapon, since weapon podiums are
-    // never deleted.
+    // A podium that already rolled stays as it is.
+    // Ties go to Weapon. Weapon podiums are never deleted.
     private static void Rebalance(
         List<Interaction_WeaponSelectionPodium> members,
         int weapons,
@@ -154,7 +154,7 @@ internal static class PodiumTypeBalancePatch
 
         if (self is Interaction_WeaponChoiceChest)
         {
-            // This list has every chest awake anywhere, so keep the ones still to roll
+            // This list has every chest awake anywhere. Keep the ones still to roll
             if (ChestOptions?.GetValue(null) is List<Interaction_WeaponSelectionPodium> chests)
             {
                 found.AddRange(chests.Where(p => p != null && p != self

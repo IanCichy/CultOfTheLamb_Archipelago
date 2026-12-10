@@ -6,9 +6,8 @@ using Lamb.UI.Assets;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// In curated_checks there are no points to spend on opening a row, so every tier opens. The data
-// is a getter over a private field, so the reader is patched. Both patches filter by tree, since
-// GameManager holds three of these configs and the player and Woolhaven trees must stay gated.
+// Opens every Divine Inspiration tier in curated_checks, where there are no points to spend.
+// Both patches filter by tree. The player and Woolhaven trees stay gated.
 [HarmonyPatch(typeof(UpgradeTreeConfiguration),
     nameof(UpgradeTreeConfiguration.NumRequiredNodesForTier))]
 internal static class DivineInspirationTierReveal
@@ -56,17 +55,15 @@ internal static class DivineInspirationTierReveal
         __result = 0;
     }
 
-    // For an open tier, Configure hides only the lock and fills the divider in, leaving a rule
-    // across a boundary that no longer exists.
+    // Hides the tier divider on the Divine Inspiration tree.
+    // For an open tier, Configure hides only the lock and leaves the divider line.
     [HarmonyPatch(typeof(TierLockIcon), nameof(TierLockIcon.Configure))]
     internal static class HideDivider
     {
-        // FieldRef rather than a ____config parameter: Harmony strips three underscores, so
-        // _config needs four, and getting that wrong throws at patch time.
+        // FieldRef, not a ____config parameter: Harmony strips three underscores and a wrong count throws.
         private static readonly AccessTools.FieldRef<TierLockIcon, UpgradeTreeConfiguration> Config =
             AccessTools.FieldRefAccess<TierLockIcon, UpgradeTreeConfiguration>("_config");
 
-        // A field rename would throw on every icon painted. A visible divider is harmless.
         private static void Postfix(TierLockIcon __instance)
         {
             try

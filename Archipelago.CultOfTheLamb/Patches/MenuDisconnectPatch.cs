@@ -5,8 +5,8 @@ using Lamb.UI.MainMenu;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Ends the session on the way back to the main menu, so a connection can never follow the
-// player into a different save.
+// Ends the session on the way back to the main menu.
+// A connection never follows the player into a different save.
 [HarmonyPatch(typeof(MainMenu), "Start")]
 internal static class MenuDisconnectPatch
 {
@@ -21,11 +21,10 @@ internal static class MenuDisconnectPatch
                 return;
             }
 
-            // Left up, the warning's Connect anyway would run at the menu, past the panel's
-            // loaded-save check.
+            // Left up, the warning's Connect anyway would run at the menu, past the loaded-save check.
             client.DismissSaveWarning();
 
-            // A retry loop too, or it reconnects at the menu or inside the next save loaded.
+            // Also stops a retry loop, or it reconnects at the menu or inside the next save.
             if (!client.IsConnected && !client.Reconnecting)
             {
                 return;

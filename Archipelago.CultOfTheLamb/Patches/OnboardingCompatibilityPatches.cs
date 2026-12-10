@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Patches;
 
-// Gets a save out of the ways the opening can stall and never recover. The tutorial assumes one
-// fixed order, which AP breaks.
+// Repairs a save stuck in the opening tutorial.
+// The tutorial assumes one fixed order, which AP breaks.
 internal static class OnboardingCompatibilityPatches
 {
     private const string BonesAndRitualGroup = "Objectives/GroupTitles/BonesAndRitual";
@@ -17,7 +17,7 @@ internal static class OnboardingCompatibilityPatches
     private static bool fragmentsPlaced;
     private static readonly HashSet<string> failedRepairs = new HashSet<string>();
 
-    // A save that never used Archipelago keeps the game's own handling
+    // Connected, or a save Archipelago has played. Other saves keep the game's own handling.
     internal static bool IsArchipelagoSave =>
         ArchipelagoPlugin.Instance?.Client?.IsConnected == true
         || AppliedItemStore.HasHistoryFor(SaveSlot.Current);
@@ -30,7 +30,7 @@ internal static class OnboardingCompatibilityPatches
             return;
         }
 
-        // The furnace goes first so the teleporter repairs below see it as buildable
+        // The furnace goes first. The teleporter repairs below need it buildable
         Run(nameof(GiveFurnaceForWoolhaven), () => GiveFurnaceForWoolhaven(data));
         Run(nameof(EnableCursesIfOwed), () => EnableCursesIfOwed(data));
         Run(nameof(ReenableTeleporterIfStranded), () => ReenableTeleporterIfStranded(data));
@@ -39,7 +39,7 @@ internal static class OnboardingCompatibilityPatches
         Run(nameof(CloseOutTutorialIfSkipped), () => CloseOutTutorialIfSkipped(data));
     }
 
-    // Each repair on its own, so one that throws can't stop the rest
+    // Runs one repair and logs its first failure
     private static void Run(string name, Action repair)
     {
         try
@@ -55,8 +55,8 @@ internal static class OnboardingCompatibilityPatches
         }
     }
 
-    // Woolhaven can't be played without a furnace, the way the base game can't without a Temple,
-    // so it never waits on a point the seed may withhold.
+    // Unlocks the Rotburn Furnace for free when the save plays Woolhaven.
+    // Woolhaven can't be played without one, like the base game without a Temple.
     internal static void GiveFurnaceForWoolhaven(DataManager data)
     {
         if (!TutorialState.PlaysWoolhaven(data) || TutorialState.CanBuildFurnace)
@@ -138,8 +138,8 @@ internal static class OnboardingCompatibilityPatches
             + "that is already built, and reopened the base exit.");
     }
 
-    // The Devotion step only completes on the first meter fill (PlayerFarming.cs:2018). A fill that
-    // came before the step existed, from a Fervour weapon for example, would leave it stuck.
+    // The Devotion step only completes on the first meter fill (PlayerFarming :2018).
+    // A fill before the step existed, from a Fervour weapon for example, leaves it stuck.
     private static void CreditDevotionStepIfFilled(DataManager data)
     {
         if (data.Level == 0
@@ -209,14 +209,14 @@ internal static class OnboardingCompatibilityPatches
         return false;
     }
 
-    // Teleporter and casting, which a player who has crusaded and built a Temple has in vanilla.
+    // Turns on the teleporter and casting, which vanilla has on after a crusade and a Temple.
     internal static void RepairPastFirstCrusade(DataManager data)
     {
         TurnTeleporterOn(data, "it was still off from the tutorial");
         TurnCastingOn(data, "it was still off from the tutorial");
     }
 
-    // The one place the teleporter is turned back on, so the furnace wait is always respected
+    // The one place the teleporter is turned back on. Always respects the furnace wait.
     private static bool TurnTeleporterOn(DataManager data, string why)
     {
         if (data.UnlockBaseTeleporter || TutorialState.WaitingOnFurnace(data))
@@ -324,9 +324,9 @@ internal static class OnboardingCompatibilityPatches
     }
 }
 
-// Restarts the clock, and turns the teleporter and casting back on, for a save that has a
-// Temple but never finished the tutorial. The game only does this after the first ritual
-// (Onboarding.cs:168, :353), and an AP save can skip it when rituals arrive late.
+// Restarts the clock for a save with a Temple that never finished the tutorial.
+// Also turns the teleporter and casting back on once the save has crusaded.
+// The game does this after the first ritual (Onboarding :168, :353), which AP can delay.
 [HarmonyPatch(typeof(Onboarding), "Start")]
 internal static class OnboardingClockPatch
 {
@@ -357,9 +357,10 @@ internal static class OnboardingClockPatch
     }
 }
 
-// The Woolhaven tree's snow steps (the furnace, Furnace II, Furnace III and the Ranch) force one
-// node to Available and wait, menu locked, until it reads Unlocked. The game pays with a free point
-// at 0 points, but withheld points swallow it, so the node is given here and the step closes itself.
+// Unlocks a tree node the game forces to Available. The step then closes itself.
+// The Woolhaven snow steps (the furnace, Furnace II and III, the Ranch) lock the menu
+// until that node reads Unlocked.
+// The game pays with a free point at 0 points, which withheld points swallow.
 [HarmonyPatch(typeof(UpgradeTreeNode), nameof(UpgradeTreeNode.ForceState))]
 internal static class WoolhavenForcedNodePatch
 {
