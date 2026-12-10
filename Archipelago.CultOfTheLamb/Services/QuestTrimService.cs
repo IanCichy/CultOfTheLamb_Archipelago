@@ -46,7 +46,7 @@ internal class QuestTrimService : IService
         var keep = BuildKeepSet(questsAll, storyQuests);
         keptCount = keep.Count;
 
-        // Mutated in place, so nothing holding a cached reference to the list is bypassed.
+        // Mutated in place. Cached references to the list still see the change.
         for (var i = 0; i < questsAll.Count; i++)
         {
             if (!keep.Contains(i) && !removed.Contains(i))
@@ -67,7 +67,7 @@ internal class QuestTrimService : IService
             return;
         }
 
-        // Quests is static for the whole process, so without this the trim outlives the session.
+        // Quests is static for the whole process. Without this the trim outlives the session.
         var removed = Traverse.Create(typeof(Quests)).Field("RemovedQuests").GetValue<List<int>>();
         if (removed != null)
         {
@@ -80,8 +80,8 @@ internal class QuestTrimService : IService
         originalRemoved = null;
     }
 
-    // Predicate-based, never an index list, since a game patch inserting one entry into QuestsAll
-    // would shift every index after it.
+    // The quest indices to keep for the seed's mode
+    // storyQuests are the story chains, kept in every mode but none
     private HashSet<int> BuildKeepSet(List<ObjectivesData> questsAll, List<int> storyQuests)
     {
         var keep = new HashSet<int>();
@@ -90,8 +90,7 @@ internal class QuestTrimService : IService
             return keep;
         }
 
-        // Story chains survive everything but `none`, and must be kept explicitly: GetNewStory ->
-        // GetQuest checks list.Contains(targetQuest), which RemovedQuests nulls out.
+        // Kept explicitly: GetNewStory -> GetQuest needs the quest in the list, and RemovedQuests nulls it
         if (storyQuests != null)
         {
             keep.UnionWith(storyQuests);
@@ -102,9 +101,8 @@ internal class QuestTrimService : IService
             return keep;
         }
 
-        // ThinTrickle. Rituals and crusade collections ask for what you'd do anyway, and
-        // Objectives_CollectItem pays out an item on turn-in
-        // (interaction_FollowerInteraction.cs:618).
+        // ThinTrickle adds rituals and item collections, matched by type (indices shift with game updates)
+        // Objectives_CollectItem pays out an item on turn-in (interaction_FollowerInteraction (:618))
         for (var i = 0; i < questsAll.Count; i++)
         {
             if (questsAll[i] is Objectives_PerformRitual or Objectives_CollectItem)

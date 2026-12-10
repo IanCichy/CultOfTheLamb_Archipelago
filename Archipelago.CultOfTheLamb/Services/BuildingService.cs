@@ -47,15 +47,15 @@ internal class BuildingService : IService
         CheckSender.Send(session, checkId);
     }
 
-    // The game records first builds for decorations only (DataManager.DecorationTypesBuilt), so
-    // this reads what is standing now. A building demolished before connecting is missed.
+    // Sends checks for what is standing now.
+    // The game records first builds for decorations only (DataManager.DecorationTypesBuilt).
+    // A building demolished before connecting is missed.
     private void SendChecksForExisting()
     {
         var pending = new List<long>();
 
         foreach (var pair in structureToCheckId)
         {
-            // Guarded per structure so one bad type can't stop the connect catch-up
             try
             {
                 var standing = StructureManager.GetAllStructuresOfType(pair.Key);

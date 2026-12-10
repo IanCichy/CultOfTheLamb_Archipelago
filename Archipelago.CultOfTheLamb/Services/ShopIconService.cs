@@ -8,9 +8,9 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// A shop can load before or after connecting, so both paths queue it and Tick decorates it over
-// the next few frames, since the card art doesn't exist yet when the shop starts. Item names come
-// from one scout on connect, because the prompt is rebuilt every frame.
+// Marks tarot shop slots that hold an open check with AP card art, label and item text.
+// Shops are queued on connect and on load. Tick decorates them over the next few frames.
+// Item names come from the scout cache. The prompt is rebuilt every frame and can't wait on a scout.
 internal class ShopIconService : IService
 {
     private readonly ArchipelagoSession session;
@@ -19,7 +19,7 @@ internal class ShopIconService : IService
     // Shared with CheckNotifier rather than scouted twice.
     private readonly ScoutCache scouts;
 
-    // Undone on disconnect, so AP logos don't stay in a now-vanilla shop.
+    // Undone on disconnect. No AP logos left in a vanilla shop.
     private readonly List<SlotEdit> edits = new();
 
     private readonly List<PendingShop> pending = new();
@@ -27,11 +27,10 @@ internal class ShopIconService : IService
     // About half a second at 60fps, long enough for a shop's visuals to finish spawning.
     private const int MaxDecorateAttempts = 30;
 
-    // The item is already spelled out on the panel above the slot, so the prompt stays short.
+    // Short prompt. The panel above the slot already names the item.
     private const string CardName = "AP Tarot";
 
-    // Shown until the scout lands. It doubles as the loading state, so it reads like flavor
-    // rather than an error.
+    // Shown until the scout lands. Reads as flavor, not an error.
     private const string PendingTitle = "The Multiworld's Binding";
     private const string PendingLore = "Weakness begs exploitation.";
 
@@ -152,8 +151,8 @@ internal class ShopIconService : IService
                 continue;
             }
 
-            // The slot can still stand after its location is checked, since an AP-granted card
-            // unlocks without the shop noticing.
+            // The slot can still stand after its location is checked.
+            // An AP-granted card unlocks without the shop noticing.
             if (session.Locations.AllLocationsChecked.Contains(checkId))
             {
                 skipped++;
@@ -212,9 +211,8 @@ internal class ShopIconService : IService
         return true;
     }
 
-    // A Spine skeleton paints the card's face over the sprite, so swapping the sprite alone
-    // leaves the vanilla face covering the logo. Buying destroys the slot outright
-    // (Interaction_BuyItem.Activate), so nothing turns these back on mid-session.
+    // A Spine skeleton paints the card's face over the sprite and would cover the logo.
+    // Buying destroys the slot (Interaction_BuyItem.Activate). Nothing turns these back on.
     private int HideSpineArt(GameObject slot)
     {
         var hidden = 0;
@@ -234,9 +232,9 @@ internal class ShopIconService : IService
         return hidden;
     }
 
-    // The SpriteRenderer InventoryItemDisplay.SetImage writes to is disabled on tarot slots. Of
-    // the enabled ones, the biggest sprite is the item, since shadows, highlights and price pips
-    // are smaller. F1 in a shop dumps it.
+    // The biggest enabled sprite. Shadows, highlights and price pips are smaller.
+    // The SpriteRenderer InventoryItemDisplay.SetImage writes to is disabled on tarot slots.
+    // F1 in a shop dumps it.
     private static SpriteRenderer FindArtRenderer(GameObject slot)
     {
         SpriteRenderer best = null;
@@ -251,7 +249,7 @@ internal class ShopIconService : IService
 
             var size = candidate.sprite.bounds.size;
 
-            // World units, so a scaled-down child with a bigger source sprite isn't picked.
+            // World units. A scaled-down child with a bigger source sprite isn't picked.
             var scale = candidate.transform.lossyScale;
             var area = Mathf.Abs(size.x * scale.x) * Mathf.Abs(size.y * scale.y);
 
@@ -285,8 +283,8 @@ internal class ShopIconService : IService
         edits.Clear();
     }
 
-    // Rebuilt through the game's own format string and cost formatter so it stays localized.
-    // The game polls the Label getter, so this stays cheap.
+    // Rebuilt through the game's own format string and cost formatter to stay localized.
+    // The game polls the Label getter. Keep this cheap.
     private void HandleLabelBuilt(Interaction_BuyItem buyItem)
     {
         if (buyItem == null)
@@ -306,8 +304,7 @@ internal class ShopIconService : IService
             buyItem, string.Format(ScriptLocalization.UI_ItemSelector_Context.Buy, CardName, cost));
     }
 
-    // The panel normally describes the tarot card. The item takes the name spot, who it's for
-    // goes in the flavor line, and the location goes in the body.
+    // Fills the card panel: item in the name spot, recipient in the flavor line, location in the body.
     private void HandleTarotDisplayBuilt(UITarotDisplay display, TarotCards.Card card)
     {
         if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
@@ -322,7 +319,7 @@ internal class ShopIconService : IService
             return;
         }
 
-        // These come from other worlds as arbitrary text, so a '<' would be read as a tag.
+        // These come from other worlds as arbitrary text. A '<' would be read as a tag.
         var recipient = scouted.ForLocalPlayer
             ? "~ for you ~"
             : $"~ for {ApColors.Tint(scouted.PlayerName, ApColors.InfoHex)} "
@@ -335,8 +332,7 @@ internal class ShopIconService : IService
             $"<i>{ApColors.Sanitize(scouts.LocationName(checkId))}</i>");
     }
 
-    // For the TrinketUnlocked override. Null for cards this seed doesn't map, which are left
-    // entirely to the game.
+    // For the TrinketUnlocked override. Null for cards this seed doesn't map, left to the game.
     private bool? SlotIsSpent(TarotCards.Card card)
     {
         if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
@@ -351,8 +347,8 @@ internal class ShopIconService : IService
     {
         checkId = 0;
 
-        // Activate() bails on customItemForSale slots, so they can never send a check. Matches
-        // ShopPurchasePatch.
+        // Activate() bails on customItemForSale slots. They never send a check.
+        // Matches ShopPurchasePatch.
         if (buyItem.customItemForSale)
         {
             return false;

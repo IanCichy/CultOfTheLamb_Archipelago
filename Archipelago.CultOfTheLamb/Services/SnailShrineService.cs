@@ -2,16 +2,16 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Sends Snail Shrine N once N shrines have a Shell, in any order, since logic can only see how
-// many are reachable. The game stores ShellsGifted_0 to _4 with no event, so this polls them,
-// which also catches offerings made while disconnected.
+// Sends Snail Shrine N once N shrines have a Shell, in any order.
+// Logic can only see how many are reachable.
+// Polls the saved ShellsGifted_0 to _4, which have no event. Offline offerings count too.
 internal class SnailShrineService : IService
 {
     private readonly ArchipelagoSession session;
     private readonly long locationBaseId;
     private readonly int locationCount;
 
-    // Shrines already reported, so a steady state poll stays silent
+    // Shrines already reported this session
     private readonly bool[] sent;
 
     internal SnailShrineService(ArchipelagoSession session, long locationBaseId, int locationCount)

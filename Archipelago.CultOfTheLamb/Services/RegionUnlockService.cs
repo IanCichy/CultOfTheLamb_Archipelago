@@ -2,8 +2,9 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Writes DataManager.Instance.UnlockedDungeonDoor (DcplIdx 3). Region 0 is free; the rest open in
-// order as Progressive Bishop's Domain copies arrive, or each on its own named item.
+// Opens regions by writing DataManager.Instance.UnlockedDungeonDoor (DcplIdx 3).
+// Region 0 is free. The rest open in order as Progressive Bishop's Domain copies arrive,
+// or each on its own named item.
 internal class RegionUnlockService : IService
 {
     private readonly List<string> regionOrder;
@@ -45,10 +46,10 @@ internal class RegionUnlockService : IService
             Log.LogWarning("[AP] RegionUnlockService: no regionOrder in slot data, nothing to unlock.");
             return;
         }
-        // Without the region order the door patches would hold every managed region shut.
+        // Only with a region order. Without one the door patches would hold every managed region shut.
         RegionLockState.Active = true;
 
-        // all_unlocked has no Bishop's Domain items, so every region opens now.
+        // all_unlocked has no Bishop's Domain items. Every region opens now.
         if (!gated)
         {
             Log.LogInfo("[AP] All regions unlocked this seed.");
@@ -69,12 +70,12 @@ internal class RegionUnlockService : IService
 
     public void Unregister()
     {
-        // Stop enforcing on disconnect so the save plays as vanilla.
+        // Stops enforcing on disconnect. The save plays as vanilla.
         RegionLockState.Reset();
         keyItems.Clear();
     }
 
-    // Opening is a set add, so arrival order and replays don't matter.
+    // Opening is a set add. Arrival order and replays don't matter.
     internal bool TryUnlockByItem(string itemName)
     {
         if (itemName == null || !regionItems.TryGetValue(itemName, out var region))
@@ -105,7 +106,7 @@ internal class RegionUnlockService : IService
             return;
         }
 
-        // No retry here, so this reports the problem rather than fixing it.
+        // No retry here. It only reports the problem.
         if (!SaveSlot.IsLoaded)
         {
             Log.LogWarning($"[AP] RegionUnlockService: no save loaded, can't unlock {regionName}. "
@@ -113,7 +114,7 @@ internal class RegionUnlockService : IService
             return;
         }
 
-        // First, since marking it unlocked is what stops the door patches stripping it back out.
+        // First. Marking it unlocked stops the door patches stripping it back out.
         RegionLockState.MarkUnlocked(location);
 
         if (!DataManager.Instance.UnlockedDungeonDoor.Contains(location))

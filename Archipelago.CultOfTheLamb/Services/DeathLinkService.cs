@@ -9,15 +9,15 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// A received death never kills a permadeath save, because the game would delete the file
-// (UIDeathScreenOverlayController.cs:51, :404). Those saves still send.
+// Sends and receives Death Link deaths.
+// Handles the cooldown, amnesty, Faith loss and permadeath saves.
 internal class DeathLinkService : IService
 {
-    // Matches worlds/cult_of_the_lamb/options.py DeathLink.
+    // Values of the DeathLink option in options.py
     internal const int ModeOff = 0;
     internal const int ModeClassic = 1;
 
-    // The game's dungeon death penalty, which the configured loss scales against.
+    // The game's Faith loss for a dungeon death. faithLoss is scaled against it
     private const float VanillaDeathFaithLoss = 10f;
 
     private readonly ArchipelagoSession session;
@@ -27,22 +27,27 @@ internal class DeathLinkService : IService
     private readonly int amnesty;
     private readonly string slotName;
 
-    // Kept in server data storage, so it carries across sessions and machines without the save.
+    // Server data storage key for the amnesty count. Survives reconnects and other machines
     private const string AmnestyKey = "cotl_death_link_amnesty";
+
+    // Deaths forgiven since the last one sent
     private int deathsForgiven;
+
+    // The stored count arrives after Register. These cover deaths before it does
     private bool amnestyLoaded;
     private bool sentBeforeAmnestyLoaded;
 
     private Archipelago.MultiClient.Net.BounceFeatures.DeathLink.DeathLinkService link;
 
-    // A window rather than a flag, because Health.Kill only queues the damage and the death screen
-    // arrives long after Kill() returns.
+    // Set when we apply a received death. Our death inside this window isn't sent back
+    // A window and not a flag: the death screen fires well after Kill() returns
     private float suppressSendUntil = float.NegativeInfinity;
     private const float SuppressSendWindow = 5f;
 
+    // Start of the cooldown on received deaths
     private float lastAcceptedAt = float.NegativeInfinity;
 
-    // A death that arrived while the player could not be killed, waiting for a moment they can
+    // A received death waiting until the player can be killed
     private bool deathPending;
     private string pendingWho;
     private bool loggedDeferral;
@@ -117,7 +122,8 @@ internal class DeathLinkService : IService
         Log.LogInfo("[AP] DeathLink: sent a death to the multiworld.");
     }
 
-    // True means forgiven and not sent. The death past the amnesty is sent and restarts the count.
+    // True if amnesty forgives this death
+    // The death after amnesty runs out is sent and resets the count
     private bool ForgiveThisDeath()
     {
         if (amnesty <= 0)
@@ -147,8 +153,7 @@ internal class DeathLinkService : IService
         return false;
     }
 
-    // The stored count arrives after Register, so earlier deaths are added to it, unless a sent
-    // death already reset the count.
+    // Reads the stored count from the server
     private void LoadAmnestyCount()
     {
         if (amnesty <= 0)
@@ -187,7 +192,7 @@ internal class DeathLinkService : IService
         deathsForgiven = Math.Min(deathsForgiven + Math.Max(stored, 0), amnesty);
         Log.LogInfo($"[AP] DeathLink: {deathsForgiven} of {amnesty} deaths already forgiven on this slot.");
 
-        // A death forgiven before the read arrived saved only its own count, so write the total back
+        // Deaths forgiven before the read saved only their own count. Save the total
         if (deathsForgiven != stored)
         {
             SaveAmnestyCount();
@@ -206,7 +211,7 @@ internal class DeathLinkService : IService
         }
     }
 
-    // Websocket thread, so nothing here may touch Unity.
+    // Runs on the websocket thread
     private void HandleReceived(DeathLink death)
     {
         var who = string.IsNullOrEmpty(death.Source) ? "Someone" : death.Source;
@@ -215,6 +220,7 @@ internal class DeathLinkService : IService
 
     private void Accept(string who, string cause)
     {
+        // The game deletes a permadeath save on death (UIDeathScreenOverlayController (:51, :404))
         if (DataManager.Instance != null && DataManager.Instance.PermadeDeathActive)
         {
             Log.LogInfo($"[AP] DeathLink from {who} refused: this is a permadeath save, and the "
@@ -265,7 +271,7 @@ internal class DeathLinkService : IService
             return;
         }
 
-        // Already dying: OnDie sets both, and a second kill stacks death screens
+        // Already dying (OnDie sets both). A second kill would stack death screens
         if (player.health.invincible || player.health.untouchable)
         {
             ClearPending();
@@ -311,14 +317,9 @@ internal class DeathLinkService : IService
         {
             Log.LogWarning($"[AP] DeathLink could not apply a death: {e.Message}");
         }
-        finally
-        {
-            // suppressSendUntil deliberately left running: the death screen has not fired yet
-        }
     }
 
-    // The usual kill call doesn't say whether the game ignored it. This one does, so Faith is never
-    // taken for a death that didn't happen.
+    // Returns false when the game ignores the kill
     private static bool Kill(Health health) =>
         health.DealDamage(
             health.CurrentHP, health.gameObject, health.transform.position,
@@ -331,8 +332,8 @@ internal class DeathLinkService : IService
         loggedDeferral = false;
     }
 
-    // Moments the player will be out of shortly, so the death is held. The kill's answer catches
-    // the other refusals, including the dodge tutorial, which prompts every time it is asked.
+    // False during menus, walk-tos, cutscenes, dodges and while already dead. The death waits until they end
+    // Anything else, like the dodge tutorial, is caught by Kill's return value
     private static bool CanDieNow(PlayerFarming player)
     {
         var ui = MonoSingleton<UIManager>.Instance;
@@ -355,8 +356,8 @@ internal class DeathLinkService : IService
                 && state.CURRENT_STATE != StateMachine.State.GameOver);
     }
 
-    // The game's own route, so it behaves as a real death. No-ops when faith is hidden or the cult
-    // is empty (CultFaithManager.cs:283).
+    // Faith loss through the game's dungeon-death thought, scaled by faithLoss
+    // Does nothing when Faith is hidden or the cult is empty (CultFaithManager (:283))
     private void ApplyFaithLoss()
     {
         if (faithLoss <= 0)

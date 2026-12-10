@@ -5,8 +5,8 @@ using Archipelago.MultiClient.Net.Packets;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Watches for the seed's win condition and reports it to the server. The counting lives in
-// GoalProgress, which reads the save, so it's right after a reconnect.
+// Checks the seed's goal and reports the win to the server
+// GoalProgress counts from the save.
 internal class GoalService : IService
 {
     // Matches worlds/cult_of_the_lamb/options.py Goal.
@@ -35,11 +35,13 @@ internal class GoalService : IService
         InteractionMonsterHeartPatch.OnBossDefeated += HandleBossDefeated;
         DataManagerKilledBossPatch.OnBossKillRecorded += HandleBossKillRecorded;
         EnemyDeathCatBossPatch.OnNarinderDefeated += HandleNarinderDefeated;
-        // At 4 the vanilla door already waits for exactly that many, so only lower counts patch it.
+
+        // Only patched below 4. The vanilla door already waits for 4.
         if (goal == GoalEarlyNarinder && requiredCount < RegionMapping.RegionToDungeonLocation.Count)
         {
             GatewayGoalPatch.RequiredBishops = requiredCount;
         }
+
         // The goal may already be met from a previous session.
         CheckGoal();
     }
@@ -77,7 +79,7 @@ internal class GoalService : IService
     }
 
     // A backstop for any goal whose event was missed. Not guarded on which save is loaded:
-    // SaveAndLoad.Loaded is never reset to false, so a guard would latch onto a stale slot.
+    // SaveAndLoad.Loaded never resets to false. A guard on it would latch onto a stale slot.
     internal void Tick()
     {
         CheckGoal(log: false);
@@ -99,7 +101,7 @@ internal class GoalService : IService
 
         var defeated = GoalProgress.CountForGoal(goal);
 
-        // Narinder is a single encounter, so the seed's Required Count doesn't apply.
+        // Narinder is one fight. Required Count doesn't apply.
         var fixedTarget = GoalProgress.FixedTargetForGoal(goal);
         var target = fixedTarget > 0 ? fixedTarget : requiredCount;
 

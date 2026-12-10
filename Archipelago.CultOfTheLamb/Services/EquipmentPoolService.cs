@@ -7,14 +7,14 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// The game may only offer a family the multiworld has granted, and the first equip sends a check.
-// There is no catch-up pass, since the game records ownership rather than equips; players re-equip
-// every run, and GrantedNotInPool keeps a granted family offerable.
+// Limits the weapon or curse families the game offers to the ones Archipelago has granted.
+// Sends a family's check on its first equip. No catch-up: the game records ownership, not equips.
+// Also rolls Legendary weapons at the seed's chance.
 internal class EquipmentPoolService : IService
 {
-    // Variants sit above their own base (Axe 100, Axe_Legendary 107), so a value's family is the
-    // largest base not above it. The game's PrimaryEquipmentType needs assets loaded
-    // (DataManager.cs:2856) and can return null.
+    // Variants sit above their own base (Axe 100, Axe_Legendary 107).
+    // A value's family is the largest base not above it.
+    // The game's PrimaryEquipmentType needs assets loaded, DataManager (:2856), and can return null.
     private static readonly EquipmentType[] FamilyBases =
     {
         EquipmentType.Barrier,        // 1100
@@ -25,7 +25,7 @@ internal class EquipmentPoolService : IService
         EquipmentType.EnemyBlast,     // 600
         EquipmentType.Tentacles,      // 500
         EquipmentType.Chain,          // 470
-        // Cut content, listed so a Shield value doesn't fall through to Blunderbuss
+        // Cut content. Listed so a Shield value doesn't fall through to Blunderbuss
         EquipmentType.Shield,         // 460
         EquipmentType.Blunderbuss,    // 450
         EquipmentType.Gauntlet,       // 400
@@ -47,7 +47,7 @@ internal class EquipmentPoolService : IService
         { EquipmentType.Chain, EquipmentType.Chain_Legendary },
     };
 
-    // Our own stream, so our rolls don't advance the game's sequence
+    // Our own RNG. Rolls here don't advance the game's sequence
     private static readonly System.Random Rng = new();
 
     private readonly ArchipelagoSession session;
@@ -68,11 +68,11 @@ internal class EquipmentPoolService : IService
 
     private readonly HashSet<EquipmentType> granted = new();
 
-    // Only stops a resend on every re-equip; CheckSender filters earlier sessions
+    // Stops a resend on each re-equip. CheckSender filters earlier sessions.
     private readonly HashSet<EquipmentType> sent = new();
 
-    // Unreachable in practice, but no answer at all is an IndexOutOfRangeException in
-    // GetRandomWeaponInPool.
+    // Answer when nothing else is usable.
+    // No answer at all is an IndexOutOfRangeException in GetRandomWeaponInPool.
     private readonly EquipmentType fallback;
 
     private bool loggedWrongSide;
@@ -134,7 +134,7 @@ internal class EquipmentPoolService : IService
 
     public void Unregister()
     {
-        // Reference writes, safe from the websocket thread. Nothing here wrote to save data.
+        // Reference writes only, safe from the websocket thread.
         if (weapons)
         {
             EquipmentPoolPatch.SubstituteWeapon = null;
@@ -149,7 +149,7 @@ internal class EquipmentPoolService : IService
         }
     }
 
-    // Idempotent, because the granted set is rebuilt from the item history on every connect
+    // Idempotent. The granted set is rebuilt from the item history on every connect.
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemNameToFamily.TryGetValue(itemName, out var family))
@@ -165,11 +165,11 @@ internal class EquipmentPoolService : IService
         return true;
     }
 
-    // Runs inside the game's own selection, so it must never throw and must always answer
+    // Called from inside the game's own selection. Always returns a usable type.
     private EquipmentType Substitute(EquipmentType chosen)
     {
-        // The game re-asks in the same frame when it rejects an answer, so Choose needs the
-        // attempt number to give a different one.
+        // The game re-asks in the same frame when it rejects an answer.
+        // Choose gets the attempt number to give a different one.
         var frame = UnityEngine.Time.frameCount;
         if (frame == lastAskFrame)
         {
@@ -216,8 +216,8 @@ internal class EquipmentPoolService : IService
     {
         var family = FamilyOf(chosen);
 
-        // First, so it applies to picks that would pass straight through. Only for a family the
-        // player can already use.
+        // First: also applies to picks that would pass straight through.
+        // Only for a family the player can already use.
         if (legendaryChance > 0f
             && (!randomizing || granted.Contains(family))
             && Legendaries.TryGetValue(family, out var legendary)
@@ -226,7 +226,7 @@ internal class EquipmentPoolService : IService
             return legendary;
         }
 
-        // Keeps the variant, since affixes are the sermon system's to gate
+        // Keeps the variant. Affixes are the sermon system's to gate.
         if (granted.Contains(family))
         {
             return chosen;
@@ -238,15 +238,15 @@ internal class EquipmentPoolService : IService
             return chosen;
         }
 
-        // A granted but unowned family keeps the game's first-pickup animation. First ask only,
-        // since it always picks the same family and the podium's reroll loop would give up.
+        // A granted but unowned family keeps the game's first-pickup animation.
+        // First ask only. It always picks the same family, and the podium's reroll loop would give up.
         var unowned = attempt == 0 ? FirstGrantedNotInPool() : EquipmentType.None;
         if (unowned != EquipmentType.None)
         {
             return unowned;
         }
 
-        // Uncollected granted families join as their base type, since they aren't in the pool
+        // Granted families not in the pool join as their base type
         var candidates = GrantedInPool();
         candidates.AddRange(GrantedNotInPool());
         if (candidates.Count > 0)
@@ -294,9 +294,9 @@ internal class EquipmentPoolService : IService
             .ToList();
     }
 
-    // In practice the Flail: vanilla only offers the Chain inside Woolhaven (GetRandomWeaponInPool
-    // checks Dungeon1_5). Otherwise a granted Flail could only come from FirstGrantedNotInPool,
-    // which never fires once everything is granted.
+    // In practice the Flail. Vanilla only offers the Chain inside Woolhaven,
+    // DataManager.GetRandomWeaponInPool (:2792) checks Dungeon1_5.
+    // Without this a granted Flail only comes from FirstGrantedNotInPool, never reached once all are granted.
     private List<EquipmentType> GrantedNotInPool()
     {
         var pool = Pool();
@@ -327,7 +327,7 @@ internal class EquipmentPoolService : IService
         return Math.Max(1, distinct.Count);
     }
 
-    // Read fresh because DataManager.Instance changes when a different save is loaded
+    // Read fresh. DataManager.Instance changes when a different save is loaded.
     private List<EquipmentType> Pool()
     {
         var data = DataManager.Instance;
@@ -343,8 +343,8 @@ internal class EquipmentPoolService : IService
     {
         var family = FamilyOf(equipped);
 
-        // Check id first, since starting families and None have no location, and adding them to
-        // `sent` would inflate DescribeState's count.
+        // Check id first. Starting families and None have no location.
+        // Adding them to `sent` would inflate DescribeState's count.
         if (!familyToCheckId.TryGetValue(family, out var checkId))
         {
             return;
@@ -419,7 +419,6 @@ internal class EquipmentPoolService : IService
                 continue;
             }
 
-            // Runs during connect, so a throw would cost the whole session
             try
             {
                 result[family] = entry.Value.ToObject<long>();

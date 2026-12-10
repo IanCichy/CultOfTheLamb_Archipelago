@@ -4,12 +4,10 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Sends AP location checks for every defeated boss. Two independent sources, because the game
-// tracks the two boss classes in unrelated ways (DcplIdx 3 and 3a): Bishops arrive on
-// InteractionMonsterHeartPatch.OnBossDefeated keyed by FollowerLocation, minibosses and Witnesses
-// on DataManagerKilledBossPatch.OnBossKillRecorded keyed by the game's internal boss-name string.
-// Both fire only at the moment of the kill, so Register also re-derives from the save's own kill
-// records, which is how a boss killed while disconnected still pays out on the next connect.
+// Sends boss checks. The game tracks the two boss kinds separately (DcplIdx 3 and 3a).
+// Bishops: InteractionMonsterHeartPatch.OnBossDefeated, by FollowerLocation.
+// Minibosses and Witnesses: DataManagerKilledBossPatch.OnBossKillRecorded, by boss-name string.
+// Register also sends kills already in the save, for bosses killed while disconnected.
 internal class LocationCheckService : IService
 {
     private readonly ArchipelagoSession session;
@@ -27,8 +25,8 @@ internal class LocationCheckService : IService
         SendChecksForRecordedKills();
     }
 
-    // GoalService reads the same two save fields to decide whether the goal is met, so skipping
-    // this lets the server record a satisfied goal for checks that were never sent.
+    // GoalProgress reads the same two save fields for the goal.
+    // Without this the server can record a met goal for checks that were never sent.
     private void SendChecksForRecordedKills()
     {
         var data = DataManager.Instance;
@@ -105,8 +103,8 @@ internal class LocationCheckService : IService
 
         if (!BossKeyMapping.BossKeyToCheckId.TryGetValue(bossKey, out var checkId))
         {
-            // Woolhaven minibosses in Dungeon5 and Dungeon6, Beholder 5 and 6, and the Warrior
-            // Trio all flow through AddKilledBoss too, but none of them is in our location table.
+            // Woolhaven minibosses in Dungeon5 and Dungeon6, Beholder 5 and 6, and the Warrior Trio
+            // go through AddKilledBoss too, but have no location.
             Log.LogInfo($"[AP] No AP location mapped for boss \"{bossKey}\" - skipping.");
             return;
         }

@@ -5,9 +5,9 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// The game drops a random locked cosmetic from the region's pool, so checks are counts ("Darkwood -
-// Follower Form 3" at three owned), read from the save so offline unlocks count. Cosmetic items are
-// in no region pool, so they never count toward a check.
+// Sends cosmetic checks and grants cosmetic items.
+// Checks are owned counts per region pool ("Darkwood - Follower Form 3" at three owned).
+// Counts are read from the save. Cosmetic items are in no region pool and never count.
 internal class CosmeticCheckService : IService
 {
     private readonly ArchipelagoSession session;
@@ -19,7 +19,7 @@ internal class CosmeticCheckService : IService
 
     private readonly HashSet<long> sent = new HashSet<long>();
 
-    // A full count walks every character, so once a second is plenty
+    // Polled once a second. A full count walks every character.
     private float nextPoll;
     private bool loggedCountFailure;
 
@@ -131,7 +131,7 @@ internal class CosmeticCheckService : IService
         }
     }
 
-    // The game's random drop filter minus hidden forms, matching how the apworld counts the pools
+    // The game's random drop filter minus hidden forms, the same way the apworld counts the pools
     private static int CountForms(WorshipperData.DropLocation pool)
     {
         var characters = WorshipperData.Instance?.Characters;
@@ -192,8 +192,8 @@ internal class CosmeticCheckService : IService
         }
         catch (Exception e)
         {
-            // SetFollowerSkinUnlocked strips digits from the name before raising its unlock event,
-            // and the popup handler can throw on the stripped name. The form is recorded first.
+            // SetFollowerSkinUnlocked records the form before raising its unlock event.
+            // The popup handler can throw on the digit-stripped name.
             Log.LogWarning($"[AP] Follower form '{skin}' unlock raised an error: {e.Message}");
         }
     }
@@ -217,15 +217,15 @@ internal class CosmeticCheckService : IService
             return;
         }
 
-        // Written directly rather than through CompleteResearch, which queues a reveal popup the
-        // received-item notification already covers. Marked seen so it carries no "new" badge.
+        // Not CompleteResearch, which queues a reveal popup on top of the item notification.
+        // SetRevealed marks it seen, with no "new" badge.
         unlocked.Add(type);
         StructuresData.SetRevealed(type);
         Log.LogInfo($"[AP] Decoration '{structure}' unlocked.");
     }
 
-    // A pool this game build doesn't have is skipped, so a renamed enum costs that block rather
-    // than the connection.
+    // Skips pools this game build doesn't have.
+    // A renamed enum loses that block, not the connection.
     internal static Dictionary<TEnum, List<long>> ParsePools<TEnum>(
         IReadOnlyDictionary<string, object> slotData, string key) where TEnum : struct
     {

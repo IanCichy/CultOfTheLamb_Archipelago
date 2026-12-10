@@ -17,16 +17,15 @@ internal enum GuideHudMode
     Everything = 2,
 }
 
-// The ObjectiveManager and I2 work lives on the service, so a new line only needs a probe and a
-// sentence.
+// One guide line: quest type, group, progress probe and text builder.
 internal sealed class QuestGuideEntry
 {
-    // Cast from an int well past the enum's 148 real members. Stable forever, because it is the
-    // identity written into the player's save and the tail of the I2 term key.
+    // Cast from an int well past the enum's 148 real members.
+    // Never change one. It's the identity in the player's save and the tail of the I2 term key.
     internal Objectives.CustomQuestTypes QuestType { get; }
 
-    // Must match what the game computes, $"Objectives/Custom/{CustomQuestType}", where an unnamed
-    // enum value ToString()s to its number, or the line renders blank.
+    // Must match the game's $"Objectives/Custom/{CustomQuestType}", or the line renders blank.
+    // An unnamed enum value ToString()s to its number.
     internal string TermKey => "Objectives/Custom/" + (int)QuestType;
 
     internal string GroupId { get; }
@@ -54,14 +53,12 @@ internal sealed class QuestGuideEntry
     }
 }
 
-// Puts an Archipelago checklist into the game's quest log, since the normal log never mentions the
-// win condition or which check blocks are on. Lines are Objectives_Custom with an out-of-range
-// quest type (DcplIdx 5a): a new objective class wouldn't save, and the int saves fine and marks
-// the line as ours.
+// Puts an Archipelago checklist into the game's quest log: the goal and each check block that's on.
+// Lines are Objectives_Custom with an out-of-range quest type (DcplIdx 5a).
+// A new objective class wouldn't save. The int saves fine and marks the line as ours.
 internal class QuestGuideService : IService
 {
-    // Teardown sweeps by prefix, so a group renamed in a future version still gets cleaned out of
-    // old saves.
+    // Teardown sweeps by prefix. Renamed groups still get cleaned out of old saves.
     internal const string GroupPrefix = "Archipelago/Objectives/";
 
     internal const string GoalGroupId = GroupPrefix + "GroupTitles/Goal";
@@ -70,8 +67,7 @@ internal class QuestGuideService : IService
     private const string GoalGroupTitle = "Archipelago - Goal";
     private const string ChecklistGroupTitle = "Archipelago - Checklist";
 
-    // Append only: an id is the save-persisted identity of a line, so reusing one would relabel a
-    // line in an existing save.
+    // Append only. An id is a line's saved identity, and reusing one relabels it in old saves.
     private const int IdGoal = 9001;
     private const int IdRegions = 9002;
     private const int IdFollowers = 9003;
@@ -117,8 +113,8 @@ internal class QuestGuideService : IService
     public void Register()
     {
         Log.LogInfo($"[AP] Objective guide active: {entries.Count} line(s), HUD mode {hudMode}.");
-        // Everything else is idempotent and lives in Tick, so connecting from the main menu heals
-        // itself once a save loads.
+        // Everything else is idempotent and lives in Tick.
+        // Connecting from the main menu catches up once a save loads.
         Tick();
     }
 
@@ -128,7 +124,7 @@ internal class QuestGuideService : IService
         lastSaveSlot = -1;
         lastSweptSlot = -1;
 
-        // Teardown runs on the websocket thread, and this writes lists the main thread iterates.
+        // Queued: teardown runs on the websocket thread, and this writes lists the main thread iterates.
         MainThreadQueue.Enqueue(SweepAll);
     }
 
@@ -147,7 +143,7 @@ internal class QuestGuideService : IService
             ForgetSave();
         }
 
-        // I2 comes up after the plugin does, so retry next tick.
+        // I2 loads after the plugin. Retry next tick.
         if (!I2Terms.Ready)
         {
             return;
@@ -155,7 +151,7 @@ internal class QuestGuideService : IService
 
         RefreshCheckedSnapshot();
 
-        // Register loops every language slot, so the const titles aren't rewritten every second.
+        // Register loops every language slot. The const titles are registered once.
         RegisterOnce(GoalGroupId, GoalGroupTitle);
         RegisterOnce(ChecklistGroupId, ChecklistGroupTitle);
 
@@ -170,7 +166,7 @@ internal class QuestGuideService : IService
                 (satisfied ??= new List<QuestGuideEntry>()).Add(entry);
             }
 
-            // Compare numbers first, so a steady tick costs int comparisons, not string builds.
+            // Compares numbers first. A steady tick costs int comparisons, not string builds.
             if (lastProgress.TryGetValue(entry.TermKey, out var seen)
                 && seen.Current == current && seen.Target == target)
             {
@@ -203,8 +199,8 @@ internal class QuestGuideService : IService
         }
     }
 
-    // AllLocationsChecked is scanned linearly and the checklist asks about ~200 ids, so hash once a
-    // tick.
+    // Hashed once a tick.
+    // AllLocationsChecked is scanned linearly, and the checklist asks about ~200 ids.
     private readonly HashSet<long> checkedSnapshot = new();
 
     private readonly Dictionary<string, (int Current, int Target)> lastProgress = new();
@@ -262,8 +258,8 @@ internal class QuestGuideService : IService
             }
         }
 
-        // Goal group first, since ObjectiveManager.Add auto-tracks the first group when nothing
-        // else is tracked (:399-402). OrderByDescending is stable, so order within a group holds.
+        // Goal group first. ObjectiveManager.Add (:399-402) tracks the first group when nothing is.
+        // OrderByDescending is stable. Order within a group holds.
         foreach (var entry in entries.OrderByDescending(e => e.GroupId == GoalGroupId))
         {
             if (present.Contains(entry.QuestType))
@@ -276,7 +272,7 @@ internal class QuestGuideService : IService
 
         added = true;
 
-        // Add's auto-track isn't what we want past the first group, so state it explicitly, once.
+        // Untracks the groups the HUD mode leaves unpinned, once. Add can auto-track them.
         // If the player later evicts ours, they can re-pin from the quest log.
         if (hudMode != GuideHudMode.Everything)
         {
@@ -298,9 +294,9 @@ internal class QuestGuideService : IService
             entry.GroupId, entry.QuestType, targetFollowerID: -1, questExpireDuration: -1f);
 
         // Index, Follower and TargetFollowerID all stay at -1, and all three matter (DcplIdx 5a).
-        // Index: TailorMenu_Assign.cs:152 compares Index == 53 against every live objective.
+        // Index: TailorMenu_Assign (:152) compares Index == 53 against every live objective.
         // Follower: ObjectivesData.Complete() spawns a follower turn-in when it isn't -1.
-        // TargetFollowerID: Objectives_Custom.Text string.Formats the text, so a brace would throw.
+        // TargetFollowerID: Objectives_Custom.Text runs string.Format. A brace would throw.
         objective.FailLocked = true;
         objective.AutoRemoveQuestOnceComplete = false;
 
@@ -316,8 +312,8 @@ internal class QuestGuideService : IService
         }
     }
 
-    // ObjectiveManager.Add picks the UniqueGroupID, reusing one an existing objective with the same
-    // GroupId has, so it is read back rather than chosen.
+    // Read back, not chosen. ObjectiveManager.Add picks the UniqueGroupID,
+    // reusing the one an existing objective with the same GroupId has.
     private static string UniqueGroupIdFor(DataManager dataManager, string groupId) =>
         AllOurObjectives(dataManager)
             .FirstOrDefault(o => o.GroupId == groupId && !string.IsNullOrEmpty(o.UniqueGroupID))
@@ -325,17 +321,15 @@ internal class QuestGuideService : IService
 
     // ------------------------------------------------------------------ refreshing
 
-    // UIObjective subscribes to this event and re-reads ObjectivesData.Text, which is exactly the
-    // refresh a changed counter needs.
+    // UIObjective re-reads ObjectivesData.Text on this event. That's the refresh a changed counter needs.
     private static readonly FieldInfo ObjectiveUpdatedEvent =
         AccessTools.Field(typeof(ObjectiveManager), "OnObjectiveUpdated");
 
-    // Not ObjectiveManager.UpdateObjective: that runs TryComplete(), and
-    // Objectives_Custom.CheckComplete() passes while ResultFollowerID == TargetFollowerID == -1, so
-    // every line would tick itself off the moment its text changed.
+    // Not ObjectiveManager.UpdateObjective. That runs TryComplete(), and Objectives_Custom.CheckComplete()
+    // passes while ResultFollowerID == TargetFollowerID == -1. Every line would tick itself off.
     private void RefreshTrackedText(DataManager dataManager)
     {
-        // LocalizeAll is language-change-sized work, so only use it if a game update renamed this.
+        // LocalizeAll is language-change-sized work. Only used if a game update renamed the event.
         if (ObjectiveUpdatedEvent == null)
         {
             if (!refreshFallbackLogged)
@@ -349,8 +343,8 @@ internal class QuestGuideService : IService
             return;
         }
 
-        // A null handler means no UIObjective is enabled, so nothing is on screen. The I2 term is
-        // already current and Objectives_Custom.Text reads it live.
+        // A null handler means no UIObjective is enabled, and nothing is on screen.
+        // The I2 term is already current, and Objectives_Custom.Text reads it live.
         var handler = ObjectiveUpdatedEvent.GetValue(null) as ObjectiveManager.ObjectiveUpdated;
         if (handler == null)
         {
@@ -374,8 +368,8 @@ internal class QuestGuideService : IService
                 continue;
             }
 
-            // Sets ResultFollowerID to -1, which equals our TargetFollowerID, so CheckComplete
-            // passes and the game plays its own tick-box animation.
+            // Sets ResultFollowerID to -1, our TargetFollowerID. CheckComplete passes and the game
+            // plays its own tick-box animation.
             ObjectiveManager.CompleteCustomObjective(entry.QuestType);
             Log.LogInfo($"[AP] Objective guide line complete: {entry.DebugName}.");
         }
@@ -385,9 +379,8 @@ internal class QuestGuideService : IService
 
     private static int lastSweptSlot = -1;
 
-    // SweepAll is several full list scans, one over the unbounded CompletedObjectivesHistory, so a
-    // player who never connects would pay that every second. Once per loaded save still cleans up
-    // after a crash.
+    // Once per loaded save, which still cleans up after a crash.
+    // SweepAll is several full list scans, one over the unbounded CompletedObjectivesHistory.
     internal static void SweepLoadedSaveOnce()
     {
         if (DataManager.Instance == null || GameManager.GetInstance() == null)
@@ -405,9 +398,8 @@ internal class QuestGuideService : IService
         SweepAll();
     }
 
-    // DataManager.Objectives and friends are save-persisted, so without this a disconnect or crash
-    // leaves Archipelago lines in a vanilla quest log forever. Static so the plugin can also run it
-    // while disconnected.
+    // Removes our lines from every objective list in the save. Those lists are save-persisted.
+    // Static. The plugin also runs it while disconnected.
     internal static void SweepAll()
     {
         var dataManager = DataManager.Instance;
@@ -422,8 +414,8 @@ internal class QuestGuideService : IService
             .Distinct()
             .ToList();
 
-        // Untrack first. UIObjectivesController.OnObjectiveRemoved has an empty body
-        // (:315-317), so UntrackGroup is the only thing that takes the group off screen.
+        // Untrack first. UIObjectivesController.OnObjectiveRemoved (:315-317) has an empty body.
+        // UntrackGroup is the only thing that takes the group off screen.
         foreach (var uniqueId in uniqueIds)
         {
             ObjectiveManager.UntrackGroup(uniqueId, ignoreQueue: true);
@@ -465,7 +457,7 @@ internal class QuestGuideService : IService
 
     // ------------------------------------------------------------------ the lines
 
-    // Narinder counts as one more after the Required Count, so beating him fills the bar.
+    // Narinder counts as one more after the Required Count. Beating him fills the bar.
     private static (int Current, int Target) EarlyNarinderProgress(int requiredCount)
     {
         var target = requiredCount + 1;
@@ -493,8 +485,7 @@ internal class QuestGuideService : IService
             + $"{current} of {requiredCount}";
     }
 
-    // Every entry is gated on the same slot-data key that decides whether its service registers, so
-    // the guide can never advertise a block that isn't running.
+    // Each entry is gated on the same slot-data key that decides whether its service registers.
     private List<QuestGuideEntry> BuildEntries(
         int goal,
         int requiredCount,
@@ -505,7 +496,7 @@ internal class QuestGuideService : IService
 
         if (goal == GoalService.GoalNarinder)
         {
-            // One encounter, so Required Count doesn't apply and "1 of 1 down" reads badly.
+            // One fight. Required Count doesn't apply and "1 of 1 down" reads badly.
             result.Add(new QuestGuideEntry(
                 IdGoal, GoalGroupId, "goal",
                 () => (GoalProgress.CountForGoal(goal), 1),
@@ -534,7 +525,7 @@ internal class QuestGuideService : IService
 
         if (SlotData.GetBool(slotData, "randomizeRegionAccess"))
         {
-            // A named seed opens regions in whatever order items arrive, so there is no "next".
+            // A named seed opens regions in whatever order items arrive. There is no "next".
             var named = SlotData.ParseNameMap(slotData, "regionItems").Count > 0;
             var order = named ? null : regionOrder;
             result.Add(new QuestGuideEntry(
@@ -560,8 +551,8 @@ internal class QuestGuideService : IService
 
         if (SlotData.GetBool(slotData, "buildingChecks"))
         {
-            // Check derived: the save has no record of a non-decoration building, and asking the
-            // scene costs ~25 GetAllStructuresOfType queries, too much at 1 Hz.
+            // Counted from checks. The save has no record of a non-decoration building.
+            // Asking the scene costs ~25 GetAllStructuresOfType queries, too much at 1 Hz.
             var buildingIds = SlotData.ParseIdValues(slotData, "buildingLocations");
             AddIdList(result, IdBuildings, "buildings", buildingIds,
                 (current, target) => $"Construct the buildings this seed tracks - {current} of {target}");
@@ -577,8 +568,7 @@ internal class QuestGuideService : IService
 
         if (SlotData.GetBool(slotData, "randomizeTarotCards"))
         {
-            // TarotService empties PlayerFoundTrinkets of every managed card, so the save can't
-            // answer this.
+            // Counted from checks. TarotService empties PlayerFoundTrinkets of every managed card.
             AddIdList(result, IdTarotCards, "tarot cards",
                 SlotData.ParseIdValues(slotData, "tarotCardLocations"),
                 (current, target) => $"Find tarot cards on crusade - {current} of {target}");
@@ -598,8 +588,8 @@ internal class QuestGuideService : IService
         return result;
     }
 
-    // Braces would reach string.Format inside a UI paint and newlines break the tracker's per-line
-    // strikethrough, so they're caught loudly at construction.
+    // Logs an error for braces or newlines in a line's text.
+    // Braces reach string.Format inside a UI paint. Newlines break the tracker's per-line strikethrough.
     private static void AssertTextIsSafe(IEnumerable<QuestGuideEntry> built)
     {
         foreach (var entry in built)
@@ -687,11 +677,10 @@ internal class QuestGuideService : IService
         target.Add(new QuestGuideEntry(id, ChecklistGroupId, debugName, () => CountChecked(ids), buildText));
     }
 
-    // Counting the server's record rather than the save means two saves on one slot see the slot's
-    // progress.
+    // Counts the server's record, not the save. Two saves on one slot see the same progress.
     private (int Current, int Target) CountChecked(IReadOnlyList<long> ids)
     {
-        // Not ids.Count(predicate): the predicate closes over a field, so it allocates per tick.
+        // Not ids.Count(predicate): the predicate closes over a field and allocates every tick.
         var found = 0;
         for (var i = 0; i < ids.Count; i++)
         {

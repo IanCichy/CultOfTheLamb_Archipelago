@@ -4,7 +4,8 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Each hub always sells the same cards, so each purchase is a fixed location keyed by enum name.
+// Sends a check for each tarot card bought in a hub shop, keyed by card enum name.
+// Each hub always sells the same cards.
 // A card bought while disconnected is lost: tarot purchases skip the shop's save.
 internal class TarotShopService : IService
 {
@@ -42,8 +43,7 @@ internal class TarotShopService : IService
             return;
         }
 
-        // Armed before the check, because the purchase cutscene is already running and the
-        // unlock lands within seconds.
+        // Armed before the check. The purchase cutscene is already running and the unlock lands within seconds.
         ShopSlotDisplayPatch.SuppressNextUnlock(entry.Card);
 
         Log.LogInfo($"[AP] Bought tarot card '{cardName}', sending check {checkId}");

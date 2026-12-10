@@ -5,9 +5,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// The item to UpgradeSystem.Type mapping arrives in slot data, so reordering upgrades on the Python
-// side can't desync the two halves. Each entry is an ordered list: one element is a standalone
-// upgrade, several make a progressive chain whose Nth copy grants the Nth tier.
+// Sends a check per sermon upgrade taken and grants sermon upgrade items.
+// The item -> UpgradeSystem.Type mapping comes from slot data, as ordered lists.
+// One element is a standalone upgrade. Several make a progressive chain: the Nth copy grants the Nth tier.
 internal class SermonService : IService
 {
     private readonly ArchipelagoSession session;
@@ -40,11 +40,11 @@ internal class SermonService : IService
         SendChecksUpTo(EarnedCount());
     }
 
-    // Only goes up, and keeps counting while disconnected because the game counts them itself.
+    // Only goes up. The game keeps counting it while disconnected.
     private static int EarnedCount() => DataManager.Instance?.Doctrine_PlayerUpgrade_Level ?? 0;
 
-    // A sermon taken offline also hands out a real vanilla upgrade, since the choice screen isn't
-    // suppressed after Unregister, and catch-up pays the check on top. The player keeps it free.
+    // A sermon taken offline also gives a vanilla upgrade. The choice screen isn't suppressed then.
+    // Catch-up pays the check on top, and the player keeps the upgrade.
     private void SendChecksUpTo(int level)
     {
         if (level < 1)
@@ -104,9 +104,9 @@ internal class SermonService : IService
             return true;
         }
 
-        // Not instant: that starts the game's reveal routine, which replays every pending reveal
-        // and would apply each heart upgrade once per item in a batch. UpgradeReveal plays each
-        // one once.
+        // Not instant. That starts the game's reveal routine, which replays every pending reveal
+        // and would apply each heart upgrade once per item in a batch.
+        // UpgradeReveal plays each one once.
         var granted = UpgradeSystem.UnlockAbility(upgrade);
         if (granted)
         {

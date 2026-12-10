@@ -3,11 +3,9 @@ using Archipelago.CultOfTheLamb.Patches;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// The seed's pacing caps: Devotion per ability point, XP per Temple upgrade, and structure build
-// time. The game's curves are built for completion over dozens of hours, while an Archipelago seed
-// wants those blocks finishable in one. All three are the same shape, one postfix clamping one
-// public static, so they live together. They are quality of life rather than randomization
-// settings, so a seed with sermon randomization off can still cap sermon XP.
+// Sets the seed's pacing caps: Devotion per ability point, sermon XP per Temple upgrade, and build progress.
+// Each one is a public static on its patch, read by a postfix that clamps the game's value.
+// They apply even with the matching randomization off.
 internal class EconomyService : IService
 {
     private readonly int devotionCap;

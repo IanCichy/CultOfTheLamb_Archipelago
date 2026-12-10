@@ -7,9 +7,9 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Your Nth upgrade in the tree is the Nth check, since a check per upgrade would fire for whatever
-// the multiworld handed out. Counted from the tree, so it survives reconnects and catches unlocks
-// made while disconnected.
+// Sends the Nth Divine Inspiration check at the Nth point earned from Devotion.
+// Grants Divine Inspiration items: upgrades, bundles, progressive tiers, points and the free set.
+// Also applies the tree shuffle and drops points that have nothing to buy.
 internal class DivineInspirationService : IService
 {
     internal const int ModeOff = 0;
@@ -23,7 +23,7 @@ internal class DivineInspirationService : IService
     private readonly long locationBaseId;
     private readonly int locationCount;
 
-    // In checks_and_techs each list holds one upgrade; in curated_checks it carries bundles too.
+    // Item name -> upgrades. One upgrade each in checks_and_techs; curated_checks adds bundles.
     private readonly Dictionary<string, List<UpgradeSystem.Type>> itemNameToUpgrades;
 
     // curated_checks only. The Nth copy received grants the Nth entry.
@@ -36,7 +36,7 @@ internal class DivineInspirationService : IService
     private readonly int shuffleMode;
     private readonly int shuffleSeed;
 
-    // For reporting only. EconomyService owns the value, so this reads it back off the patch.
+    // For logging only. EconomyService sets the value on the patch.
     private static int DevotionCap => DivineInspirationPatch.DevotionCap;
 
     internal DivineInspirationService(
@@ -74,8 +74,7 @@ internal class DivineInspirationService : IService
             return;
         }
 
-        // Already-unlocked is normal on a replay, since UnlockAbility is a set Add and only the
-        // count matters.
+        // Already unlocked is normal on a replay. UnlockAbility is a set Add.
         var tier = tiers[tierIndex];
         if (UpgradeSystem.UnlockAbility(tier))
         {
@@ -92,8 +91,8 @@ internal class DivineInspirationService : IService
         DivineInspirationPatch.CheckCount = locationCount;
         DivineInspirationPatch.ResetWithholdLog();
 
-        // In checks_and_points the point comes back as an item; in the tech modes Archipelago
-        // grants the upgrade instead.
+        // In checks_and_points the point comes back as an item.
+        // In the tech modes Archipelago grants the upgrade instead.
         DivineInspirationPatch.WithholdPoints =
             mode == ModeChecksAndPoints || mode == ModeChecksAndTechs || mode == ModeCurated;
 
@@ -118,8 +117,8 @@ internal class DivineInspirationService : IService
         DivineInspirationPatch.WithholdPoints = false;
         progressive.Clear();
 
-        // The shuffle edits a ScriptableObject that lives for the whole process. Queued because
-        // teardown arrives on the websocket thread, as with TarotService's restore.
+        // The shuffle edits a ScriptableObject that lives for the whole process.
+        // Queued: teardown arrives on the websocket thread.
         MainThreadQueue.Enqueue(DivineInspirationShuffle.Restore);
 
         DivineInspirationTierReveal.Restore();
@@ -138,7 +137,7 @@ internal class DivineInspirationService : IService
 
     private bool loggedWaitingForTutorial;
 
-    // Tick retries every second, so the no-save line would otherwise spam
+    // Logs the no-save line once. Tick retries every second.
     private bool loggedWaitingForSave;
 
     internal void Tick()
@@ -151,9 +150,9 @@ internal class DivineInspirationService : IService
         DropPointsWithNothingToBuy();
     }
 
-    // A held point with nothing to buy makes the Shrine pay gold instead of Devotion, stopping the
-    // meter and every check left. The trees are asked directly, since
-    // GameManager.HasUnlockAvailable is patched to keep the meter filling.
+    // Zeroes held points while no upgrade is buyable.
+    // A held point with nothing to buy makes the Shrine pay gold instead of Devotion.
+    // That stops the meter and every check left.
     private void DropPointsWithNothingToBuy()
     {
         if (!SaveSlot.IsLoaded
@@ -175,8 +174,8 @@ internal class DivineInspirationService : IService
         Log.LogInfo($"[AP] Dropped {dropped} Divine Inspiration point(s) with nothing to buy, so Devotion keeps filling the meter for the remaining checks.");
     }
 
-    // The game's own test (GameManager.cs:1787). It skips slots hidden behind sin, the Tailor or
-    // the Disciples, and Woolhaven tiers still snowed in.
+    // The game's own test from GameManager.HasUnlockAvailable (:1787). This mod patches that method.
+    // It skips slots hidden behind sin, the Tailor or the Disciples, and Woolhaven tiers still snowed in.
     internal static bool SomethingToBuy(GameManager game) =>
         game.UpgradeTreeConfiguration.HasUnlockAvailable(false)
         || (UpgradeSystem.GetUnlocked(UpgradeSystem.Type.WinterSystem)
@@ -192,7 +191,7 @@ internal class DivineInspirationService : IService
             return;
         }
 
-        // Returning without latching freeUpgradesGranted leaves Tick to retry once a save loads.
+        // Not latched. Tick retries once a save loads.
         if (!SaveSlot.IsLoaded)
         {
             if (!loggedWaitingForSave)
@@ -205,8 +204,8 @@ internal class DivineInspirationService : IService
             return;
         }
 
-        // The tutorial adds its Build Temple objective only after its Divine Inspiration step,
-        // so handing the Temple over early leaves that objective stuck.
+        // The tutorial adds its Build Temple objective only after its Divine Inspiration step.
+        // Handing the Temple over early leaves that objective stuck.
         if (TutorialState.InTutorial)
         {
             if (!loggedWaitingForTutorial)
@@ -240,8 +239,8 @@ internal class DivineInspirationService : IService
             + $"({freeUpgrades.Count - granted} already held).");
     }
 
-    // DataManager.Level rises once per meter fill (PlayerFarming.GetXP) and never falls, so a
-    // reconnect catches up on its own. Multiworld points skip Level, which is right.
+    // DataManager.Level rises once per meter fill, PlayerFarming.GetXP (:2023), and never falls.
+    // Multiworld points don't raise it.
     private static int EarnedCount() => DataManager.Instance?.Level ?? 0;
 
     private void OnPointEarned()
@@ -249,7 +248,7 @@ internal class DivineInspirationService : IService
         SendChecksUpTo(EarnedCount());
     }
 
-    // Every check up to count, so missed events and offline fills self-correct.
+    // Sends every check up to count. Catches missed events and offline fills.
     private void SendChecksUpTo(int count)
     {
         if (count <= 0)
@@ -267,8 +266,7 @@ internal class DivineInspirationService : IService
         CheckSender.Send(session, ids);
     }
 
-    // A tech is a set Add and replays safely; a point is a counter and must not, so this reports
-    // whether it consumed a replay.
+    // A tech is a set Add and replays safely. A point is a counter and must not replay.
     internal bool TryApplyItem(string itemName, bool isReplay)
     {
         if (itemName == null)
@@ -280,8 +278,8 @@ internal class DivineInspirationService : IService
 
         if (grantsTechs && itemNameToUpgrades.TryGetValue(itemName, out var upgrades))
         {
-            // UnlockAbility doesn't enforce prerequisites, so out-of-order grants are safe and a
-            // bundle can unlock a building and all its tiers at once.
+            // UnlockAbility doesn't enforce prerequisites.
+            // A bundle can unlock a building and all its tiers at once.
             var unlocked = new List<UpgradeSystem.Type>();
             foreach (var upgrade in upgrades)
             {
@@ -308,7 +306,7 @@ internal class DivineInspirationService : IService
 
         if (mode == ModeChecksAndPoints && itemName == pointItemName)
         {
-            // Replays are dropped, since the original grant's points are already in the save.
+            // Replays are dropped. The original grant's points are already in the save.
             if (!isReplay)
             {
                 DivineInspirationPatch.GrantPoints(1);
@@ -358,8 +356,7 @@ internal class DivineInspirationService : IService
         return ParseUpgradeList(slotData, "divineInspirationFreeUpgrades", "free starting set");
     }
 
-    // Shared so anything else granting upgrades reads them the same way, skipping names this
-    // build of the game doesn't have.
+    // Skips names this build of the game doesn't have.
     internal static List<UpgradeSystem.Type> ParseUpgradeList(
         IReadOnlyDictionary<string, object> slotData, string key, string label)
     {

@@ -6,18 +6,16 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Cards are matched through slot data keyed by AP item name, since display names don't match the
-// game's ("The Burning Dead" is Skull). A card earned while disconnected sends no check; the
-// connect sweep revokes it and Restore hands it back on disconnect.
-// Sending that check would mean telling an offline card apart from a granted one, which needs a
-// new saved record, and Register can't hold it because it runs before any items are applied.
+// Grants tarot card items and sends a check when the game unlocks a managed card.
+// Cards are matched by AP item name from slot data. Display names differ ("The Burning Dead" is Skull).
+// A card earned while disconnected sends no check. The connect sweep revokes it.
 internal class TarotService : IService
 {
     private readonly ArchipelagoSession session;
 
     private readonly Dictionary<string, TarotCards.Card> itemNameToCard;
 
-    // Cards sold in shops are absent, since their check lives on the shop slot.
+    // Cards sold in shops are absent. Their check lives on the shop slot.
     private readonly Dictionary<TarotCards.Card, long> cardToCheckId;
 
     private readonly HashSet<TarotCards.Card> startingCards;
@@ -60,9 +58,8 @@ internal class TarotService : IService
         TarotUnlockPatch.Decide = null;
         TarotVisibility.GrantedCards = null;
 
-        // This runs on the websocket thread, and PlayerFoundTrinkets is a plain List the main
-        // thread iterates. If a reconnect beats the drain, the new session's sweep takes back out
-        // whatever this puts in.
+        // Queued: this runs on the websocket thread, and PlayerFoundTrinkets is a plain List the
+        // main thread iterates. If a reconnect beats the drain, the new session's sweep takes it back.
         MainThreadQueue.Enqueue(collection.End);
     }
 
@@ -84,8 +81,8 @@ internal class TarotService : IService
             return TarotUnlockPatch.UnlockDecision.Swallow;
         }
 
-        // Sent even when the card is already granted, so finding a card the multiworld already
-        // gave you still pays its check.
+        // Sent even when the card is already granted.
+        // Finding a card the multiworld already gave you still pays its check.
         if (cardToCheckId.TryGetValue(card, out var checkId))
         {
             CheckSender.Send(session, checkId);
@@ -96,8 +93,7 @@ internal class TarotService : IService
         return TarotUnlockPatch.UnlockDecision.Swallow;
     }
 
-    // Granting is a set Add, so this replays safely, which it must: the collection is rebuilt
-    // from the item history on every connect.
+    // A set Add. Safe to replay. The collection is rebuilt from the item history on every connect.
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemNameToCard.TryGetValue(itemName, out var card))
@@ -189,7 +185,6 @@ internal class TarotService : IService
         return SlotData.TryParseEnum(internalName, context, out card);
     }
 
-    // This runs during connect, where a throw would cost the whole session.
     private static bool TryParseLocationId(JToken value, string context, out long locationId)
     {
         locationId = 0;

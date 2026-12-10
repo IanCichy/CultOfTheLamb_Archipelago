@@ -3,9 +3,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// DataManager.ChoreXPLevel is save-persisted, so the Nth broom level is the Nth check. Reading it
-// rather than hooking its two increments (PlayerChoreXPBarController:62 and :234) also catches
-// sweeping done while disconnected.
+// Sends the Nth broom check at broom level N.
+// Reads the saved DataManager.ChoreXPLevel. Sweeping done while disconnected counts.
+// The game raises it in PlayerChoreXPBarController (:62, :234).
 internal class BroomService : IService
 {
     private readonly ArchipelagoSession session;

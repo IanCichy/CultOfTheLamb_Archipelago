@@ -2,11 +2,9 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Sends a check for each of the first N Followers recruited. FollowerManager.OnFollowerAdded is
-// the single funnel and a public static event, so no Harmony patch is needed.
-// FollowerRecruit.OnRecruitFinalised is the wrong hook: it fires mid animation, before the
-// Follower is in the list, so the count sticks one behind. The count comes from save state, so it
-// survives reconnects and catches up recruits made while disconnected.
+// Sends a check for each of the first N Followers recruited, counted from the save.
+// Listens to FollowerManager.OnFollowerAdded, a public static event.
+// Not FollowerRecruit.OnRecruitFinalised: it fires before the Follower is in the list.
 internal class FollowerMilestoneService : IService
 {
     private readonly ArchipelagoSession session;
@@ -39,8 +37,7 @@ internal class FollowerMilestoneService : IService
         SendChecksUpTo(CountEverRecruited());
     }
 
-    // Backstop for the paths that write Followers directly instead of going through AddFollower,
-    // so OnFollowerAdded never fires. CheatConsole does this.
+    // Catches paths that write Followers directly and never fire OnFollowerAdded, like CheatConsole.
     internal void Tick()
     {
         var recruited = CountEverRecruited();
@@ -50,8 +47,8 @@ internal class FollowerMilestoneService : IService
         }
     }
 
-    // Living flock plus the dead. Followers_Recruit is excluded because it is the queue of
-    // Followers not yet indoctrinated, and the dead count so a plague can't strand a milestone.
+    // Living Followers plus the dead. A plague can't take a milestone back.
+    // Followers_Recruit is left out. It's the queue of Followers not yet indoctrinated.
     private static int CountEverRecruited()
     {
         var dataManager = DataManager.Instance;
@@ -92,8 +89,7 @@ internal class FollowerMilestoneService : IService
             + $"dead {DataManager.Instance?.Followers_Dead?.Count ?? 0}) "
             + $"- sending milestone checks 1-{highest}.");
 
-        // The full 1..N range every time. CheckSender drops whatever the server already has, so
-        // this can stay a blunt re-derivation without re-announcing old milestones on connect.
+        // The full 1..N range every time. CheckSender drops whatever the server already has.
         CheckSender.Send(session, checkIds);
     }
 }
