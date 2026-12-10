@@ -333,5 +333,5 @@ Cult of the Lamb:
   death_link_faith_loss: 10
 
   # How many of your own deaths are forgiven before one is sent (0-10). 0 sends every death.
-  # At 2, your third death is sent, then the count starts over. Received deaths always arrive.
+  # At 2, your third death is sent, then the count starts over. Deaths from other players always arrive.
   death_link_amnesty: 0

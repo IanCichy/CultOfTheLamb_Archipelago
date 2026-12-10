@@ -97,7 +97,8 @@ game.
 - Checks for every Bishop, miniboss and Witness
 - Toggleable checks: follower recruitment, snail shrine, tarot shop, construction, sweeping
 - Follower forms and decorations
-- Multiple goal options (Bishops, Witnesses, Narinder, or some Bishops then Narinder early)
+- Multiple goal options (Bishops, Witnesses, Narinder, or Early Narinder)
+- Set how many Followers Narinder's portal needs
 - Woolhaven DLC support: No victory conditions yet, only tarot, weapons, curses and other bits of content. Only enable `include_woolhaven` in your YAML if you actually own it
 - Resource bundle filler items
 - One trap so far

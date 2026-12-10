@@ -5,9 +5,9 @@
 ### Added
 
 - New goal `early_narinder`: defeat `required_count` of the four Bishops and the Gateway
-  opens, then beat Narinder to win. Other regions still open like normal. 
+  opens, then beat Narinder to win. Other regions still open like normal.
 - `death_link_amnesty`: how many deaths are forgiven before one is sent. At 2, your
-  third death is sent, then the count starts over. Deaths from other players are not impacted.
+  third death is sent, then the count starts over. Deaths from other players always arrive.
 - `narinder_ritual_followers`: how many Followers the portal before Narinder needs to open.
   Defaults to 10. The vanilla game requires 20 Followers.
 
