@@ -89,7 +89,7 @@ internal static class SlotData
         return result;
     }
 
-    // optional is for a key older seeds don't have, so its absence isn't worth a warning.
+    // optional: a key older seeds don't have. No warning when it's missing.
     internal static Dictionary<string, long> ParseIdMap(
         IReadOnlyDictionary<string, object> slotData, string key, bool optional = false)
     {

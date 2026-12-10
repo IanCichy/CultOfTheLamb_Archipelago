@@ -5,10 +5,8 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Services that derive checks from save state re-derive on every connect, which catches up progress
-// made while disconnected but also re-sends checks from sessions ago, popping a notification for
-// each. Filtering here leaves each service free to re-derive bluntly. This is not the same as a
-// service's own "already sent" flags, which only cover repeat polls within one session.
+// Sends checks to the server and announces them.
+// Drops checks the server already has. Services re-derive every check from the save on connect.
 internal static class CheckSender
 {
     internal static void Send(ArchipelagoSession session, IReadOnlyList<long> checkIds)
@@ -18,8 +16,7 @@ internal static class CheckSender
             return;
         }
 
-        // Populated from the Connected packet's checked_locations, so it's already accurate by
-        // the time services register.
+        // Filled from the Connected packet's checked_locations before services register.
         var alreadyChecked = session.Locations.AllLocationsChecked;
         var pending = checkIds.Where(id => !alreadyChecked.Contains(id)).ToArray();
 
@@ -30,10 +27,8 @@ internal static class CheckSender
             return;
         }
 
-        // Async because the synchronous overload parks the caller on a Task.Wait until the socket
-        // sender dequeues, and most calls here are on the Unity main thread. Dropping the Task
-        // instead of attaching the faulted continuation would turn a send failure into an
-        // unobserved exception, so a check could silently never land.
+        // Async: the sync overload blocks the main thread until the socket sends.
+        // The fault continuation logs a failed send instead of losing it silently.
         session.Locations.CompleteLocationChecksAsync(pending).ContinueWith(
             task => Log.LogError($"[AP] Failed to send {pending.Length} check(s): "
                 + $"{task.Exception?.GetBaseException().Message}"),

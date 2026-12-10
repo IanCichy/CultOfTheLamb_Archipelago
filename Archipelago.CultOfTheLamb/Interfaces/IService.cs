@@ -1,10 +1,8 @@
 namespace Archipelago.CultOfTheLamb;
 
-// A game system active for the length of a session, which can also catch up on anything that
-// happened while disconnected. Catch-up can read the game's save, but must not read anything
-// Archipelago granted. Services register one after another on connect, before any items are
-// applied. ArchipelagoItemLogicController only queues the server's item replay in Register, and
-// the items are granted later in ProcessQueue.
+// A game system that runs for one session and catches up on what happened while disconnected.
+// Catch-up can read the game's save, but not anything Archipelago granted.
+// Services register in order on connect, before ProcessQueue grants the item replay.
 interface IService
 {
     public void Register();

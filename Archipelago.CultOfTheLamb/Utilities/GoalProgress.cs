@@ -1,7 +1,7 @@
 namespace Archipelago.CultOfTheLamb;
 
-// Counted from the save, so GoalService and the quest log can't disagree about what "defeated"
-// means, and it stays right after a reconnect (DcplIdx 3, 3a).
+// Counts goal progress from the save (DcplIdx 3, 3a).
+// Shared by GoalService, the quest log and the Gateway patch.
 internal static class GoalProgress
 {
     internal static int CountDefeatedBishops()
@@ -12,8 +12,7 @@ internal static class GoalProgress
             return 0;
         }
 
-        // The region table rather than the check-id map, so this is right even before a
-        // connection has filled in the seed's mappings.
+        // Uses the region table, not the check-id map. It works before a connect.
         var count = 0;
         foreach (var bishopLocation in RegionMapping.RegionToDungeonLocation.Values)
         {
@@ -25,8 +24,8 @@ internal static class GoalProgress
         return count;
     }
 
-    // Base-game Witnesses only, ignoring the "_P2" post-game re-fights. Reads KilledBosses because
-    // DataManager's BeatenWitnessDungeon1..4 refresh only at specific points.
+    // Base-game Witnesses only, not the "_P2" post-game re-fights.
+    // Reads KilledBosses. BeatenWitnessDungeon1..4 only refresh at set points (DataManager :740).
     internal static int CountDefeatedWitnesses()
     {
         var dataManager = DataManager.Instance;
@@ -46,8 +45,8 @@ internal static class GoalProgress
         return count;
     }
 
-    // DeathCatBeaten is written only by EnemyDeathCatBoss.OnDie, except New Game+ entry
-    // force-sets it (BiomeGenerator.cs:234). Accepted, since NG+ is outside the save policy.
+    // Set by EnemyDeathCatBoss.OnDie (:1140), and also by New Game+ entry (BiomeGenerator :236).
+    // NG+ is outside the save policy.
     internal static bool NarinderDefeated() => DataManager.Instance?.DeathCatBeaten ?? false;
 
     internal static int CountForGoal(int goal) => goal switch
@@ -58,7 +57,7 @@ internal static class GoalProgress
         _ => CountDefeatedBishops(),
     };
 
-    // Returns 0 when the goal uses the seed's Required Count.
+    // 0 when the goal uses the seed's Required Count
     internal static int FixedTargetForGoal(int goal) =>
         Services.GoalService.EndsOnNarinder(goal) ? 1 : 0;
 }

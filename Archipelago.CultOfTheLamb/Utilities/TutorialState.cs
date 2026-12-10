@@ -1,8 +1,6 @@
 namespace Archipelago.CultOfTheLamb;
 
-// Not just OnboardingFinished, because Woolhaven clears that flag for its furnace quest
-// (Onboarding.cs:973). ShowLoyaltyBars is the latch: both tutorial exits set it (Onboarding.cs:356,
-// :699), Quick Start sets it at creation (DataManager.cs:402), and nothing clears it.
+// Tutorial and Woolhaven furnace state, read from the save.
 internal static class TutorialState
 {
     internal static bool InTutorial
@@ -17,11 +15,13 @@ internal static class TutorialState
                 return false;
             }
 
+            // Woolhaven clears OnboardingFinished for its furnace quest (Onboarding :973).
+            // ShowLoyaltyBars is set by both tutorial exits (:356, :699) and Quick Start (DataManager :402).
             return !data.OnboardingFinished && !data.ShowLoyaltyBars;
         }
     }
 
-    // A new building joins the save's list the moment it is placed (StructureManager.cs:186)
+    // A new building joins the save's list the moment it is placed (StructureManager :186)
     internal static bool SaveOwnsAnyTemple(DataManager data) =>
         SaveHasStructure(data,
             StructureBrain.TYPES.TEMPLE,
@@ -29,7 +29,7 @@ internal static class TutorialState
             StructureBrain.TYPES.TEMPLE_III,
             StructureBrain.TYPES.TEMPLE_IV);
 
-    // Set once any furnace stands (Interaction_DLCFurnace.cs:167) and never cleared
+    // Set once any furnace stands (Interaction_DLCFurnace :167) and never cleared
     internal static bool SaveOwnsAnyFurnace(DataManager data) => data.BuiltFurnace;
 
     internal static bool CanBuildFurnace =>
@@ -38,8 +38,8 @@ internal static class TutorialState
     internal static bool PlaysWoolhaven(DataManager data) =>
         data.WinterModeActive || UpgradeSystem.GetUnlocked(UpgradeSystem.Type.WinterSystem);
 
-    // A winter start seals the base until a furnace is built (Onboarding.cs:973-975), which is
-    // only fair while the furnace can actually be built.
+    // A winter start seals the base until a furnace is built (Onboarding :973-975).
+    // Only counts while the furnace can actually be built.
     internal static bool WaitingOnFurnace(DataManager data) =>
         data.WinterModeActive && !SaveOwnsAnyFurnace(data) && CanBuildFurnace;
 

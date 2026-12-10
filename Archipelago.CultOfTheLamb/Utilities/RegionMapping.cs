@@ -2,13 +2,12 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Ties region names to the game's own FollowerLocation values. The names match
-// worlds/cult_of_the_lamb's REGION_NAMES and the slot data "regionOrder" strings, and each
-// FollowerLocation is that region's home-base door and Bishop-kill completion slot. See
-// DcplIdx 3: each Enemy*Boss class has its own BossesCompleted.Contains(Dungeon1_N) check.
+// Region names to the game's FollowerLocation values, and Bishop kills to check ids.
+// Names match the world's REGION_NAMES and the slot data "regionOrder" strings.
+// Each FollowerLocation is that region's base door and its BossesCompleted entry (DcplIdx 3).
 internal static class RegionMapping
 {
-    // Region name -> its dungeon. Game knowledge, so it isn't sent in slot data
+    // Region name to its dungeon. Game knowledge, not slot data
     internal static readonly Dictionary<string, FollowerLocation> RegionToDungeonLocation = new()
     {
         { "Darkwood", FollowerLocation.Dungeon1_1 },
@@ -17,7 +16,7 @@ internal static class RegionMapping
         { "Silk Cradle", FollowerLocation.Dungeon1_4 },
     };
 
-    // Filled from slot data at connect, so reordering locations.py can't repoint these checks
+    // From slot data at connect. Reordering locations.py can't repoint these checks.
     internal static Dictionary<FollowerLocation, long> BishopLocationToCheckId { get; private set; }
         = new();
 
@@ -25,8 +24,7 @@ internal static class RegionMapping
     {
         var result = new Dictionary<FollowerLocation, long>();
 
-        // Keyed by FollowerLocation member name ("Dungeon1_1") rather than region name, because
-        // that's what the kill event hands us and it can't be reordered the way a list can.
+        // Keyed by FollowerLocation name ("Dungeon1_1"), which is what the kill event hands us
         foreach (var entry in SlotData.ParseIdMap(slotData, "bishopLocations"))
         {
             if (SlotData.TryParseEnum<FollowerLocation>(entry.Key, "bishopLocations", out var loc))

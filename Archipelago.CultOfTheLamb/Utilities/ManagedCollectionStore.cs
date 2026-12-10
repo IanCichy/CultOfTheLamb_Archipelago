@@ -5,11 +5,9 @@ using BepInEx;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Remembers what Archipelago took out of a save and hasn't given back yet. Memory alone isn't
-// enough, because the game autosaves constantly and a crash would lose those entries for good.
-// Keyed by collection and save slot only, since owing a save its cards back holds whatever seed
-// you're on. A separate file, not the game save, which can't take new fields. Entries are stored
-// by name, so a game update that reorders the enum can't hand back the wrong cards.
+// Remembers what Archipelago took out of a save and hasn't given back yet.
+// Its own file: memory is lost on a crash and the game save can't take new fields.
+// Keyed by collection and save slot, not seed. The save is owed its cards back whatever seed you're on.
 internal static class ManagedCollectionStore
 {
     private static string StorePath =>
@@ -23,15 +21,15 @@ internal static class ManagedCollectionStore
         var names = new List<string>();
         foreach (var value in values)
         {
+            // By name. A game update that reorders the enum can't return the wrong values
             names.Add(value.ToString());
         }
 
         Write(KeyFor(collection, saveSlot), string.Join(",", names.ToArray()));
     }
 
-    // Names this game version doesn't know are skipped with a warning, since losing one card beats
-    // failing to return the rest. legacyKey is the old key tarot used before this store was shared:
-    // without it a player who updated mid-session would be owed cards under a key nothing reads.
+    // Names this game version doesn't know are skipped with a warning.
+    // legacyKey is tarot's key from before this store was shared.
     internal static List<T> Owed<T>(string collection, int saveSlot, string legacyKey = null)
         where T : struct, Enum
     {
@@ -103,8 +101,7 @@ internal static class ManagedCollectionStore
         }
         catch (Exception e)
         {
-            // Losing the record means a crash could cost the player their cards. That is bad, but
-            // never worth taking the session down for. Same call as AppliedItemStore makes.
+            // A lost record means a crash could cost the player their cards.
             Log.LogWarning($"[AP] Could not write {StorePath}: {e.Message}");
         }
     }

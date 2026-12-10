@@ -6,16 +6,15 @@ using Archipelago.MultiClient.Net.Enums;
 
 namespace Archipelago.CultOfTheLamb;
 
-// One scout for everything on connect, since scouting per check would make the popup async. No
-// hints are created, so the player's hint points aren't spent on labels. Callers must handle a miss
-// from a check done before the scout returns.
+// Item names for this seed's locations, from one scout on connect.
+// Scouting creates no hints and spends no hint points.
+// A check done before the scout returns is a miss.
 internal class ScoutCache
 {
     private readonly ArchipelagoSession session;
     private readonly string game;
 
-    // Written from a background thread and read from the main thread, so it's swapped wholesale:
-    // a reference assignment is atomic, an Add is not.
+    // Written off the main thread and read on it. Swapped whole, never added to.
     private Dictionary<long, ScoutedCheck> scouted = new();
 
     internal ScoutCache(ArchipelagoSession session, string game)
@@ -36,7 +35,7 @@ internal class ScoutCache
     internal bool TryGet(long locationId, out ScoutedCheck check) =>
         scouted.TryGetValue(locationId, out check);
 
-    // Already-checked locations are skipped, since nothing reads their items.
+    // Scouts every unchecked location.
     internal void ScoutAll()
     {
         long[] ids;
@@ -72,7 +71,7 @@ internal class ScoutCache
                 return;
             }
 
-            // Built off the current map so a later partial scout doesn't drop earlier results.
+            // A copy of the current map. A later partial scout keeps earlier results.
             var merged = new Dictionary<long, ScoutedCheck>(scouted);
 
             foreach (var entry in task.Result)
@@ -82,7 +81,7 @@ internal class ScoutCache
                 {
                     ItemName = item.ItemName,
                     Flags = item.Flags,
-                    // Alias falls back to the slot name, so this is never empty.
+                    // Alias falls back to the slot name.
                     PlayerName = item.Player.Alias,
                     Game = item.ItemGame,
                     ForLocalPlayer = item.Player.Slot == session.ConnectionInfo.Slot,
@@ -94,7 +93,7 @@ internal class ScoutCache
         });
     }
 
-    // The lookup needs the datapackage, and a missing name is no reason to lose a notification.
+    // Falls back to the id when the datapackage lookup fails
     internal string LocationName(long locationId)
     {
         try

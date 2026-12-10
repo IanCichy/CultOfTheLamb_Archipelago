@@ -2,16 +2,15 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-// A progressive item arrives several times and the Nth copy gives the Nth tier. It counts copies
-// instead of checking which tiers you hold, because every item replays on reconnect and "give the
-// first tier not held" would turn N copies into 2N tiers. The count is only safe because it lives
-// on a service rebuilt every connect, so a replay starts from zero. Never make it static or save.
+// Counts copies of each progressive item. The Nth copy gives the Nth tier.
+// Counts copies, not tiers held: every item replays on reconnect, and N copies must stay N tiers.
+// Lives on a service rebuilt every connect. Never make it static or save it.
 internal class ProgressiveGrant
 {
     private readonly Dictionary<string, int> granted = new();
 
-    // Returns false, having warned, when more copies arrive than the family has tiers. That means
-    // the pool and the tier table disagree, not that the player did anything wrong
+    // False, with a warning, when more copies arrive than the item has tiers.
+    // That means the pool and the tier table disagree.
     internal bool TryTake(string itemName, int tierCount, out int tierIndex)
     {
         granted.TryGetValue(itemName, out tierIndex);

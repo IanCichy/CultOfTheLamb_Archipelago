@@ -4,12 +4,12 @@ using System.Linq;
 
 namespace Archipelago.CultOfTheLamb;
 
-// The Divine Inspiration shuffle as a pure function of the tiers and a seed. Kept free of
-// game types so the same code can be run outside the game to check layouts across many seeds.
+// The Divine Inspiration shuffle as a pure function of the tiers and a seed.
+// No game types. It can run outside the game to check layouts across many seeds.
 internal static class TreeShuffle
 {
-    // Pinned upgrades keep their slots. Essentials go to random free slots in the first
-    // earlyTiers tiers, and everything else fills the slots left over, so tier sizes never change.
+    // Pinned upgrades keep their slots. Essentials go to random free slots in the first earlyTiers tiers.
+    // Everything else fills the slots left over. Tier sizes never change.
     internal static List<List<T>> Build<T>(
         List<List<T>> tiers,
         ISet<T> pinned,
@@ -72,7 +72,7 @@ internal static class TreeShuffle
         return result;
     }
 
-    // Puts each chain back in order so a II or III never sits in an earlier tier than its I
+    // Puts each chain back in order. A II or III never sits in an earlier tier than its I
     private static void ReorderSets<T>(List<List<T>> tree, IEnumerable<T[]> chains, ISet<T> pinned)
     {
         foreach (var chain in chains)
@@ -103,7 +103,7 @@ internal static class TreeShuffle
         throw new InvalidOperationException($"{value} isn't in the tree");
     }
 
-    // Same seed rebuilds the same tree with this shuffle
+    // Fisher-Yates. The same seed always gives the same order.
     private static void Shuffle<T>(IList<T> values, Random random)
     {
         for (var i = values.Count - 1; i > 0; i--)

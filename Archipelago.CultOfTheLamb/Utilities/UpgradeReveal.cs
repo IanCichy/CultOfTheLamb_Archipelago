@@ -2,23 +2,20 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Plays the unlock-reveal for upgrades Archipelago granted, exactly once each. The reveal is also
-// where the game applies the effect, such as an extra heart, and the game's own routine replays its
-// whole pending list each time it starts, so granting several at once applied the early ones twice.
-// Persisted per save because a lost reveal is a lost effect: UnlockAbility has already recorded the
-// upgrade by the time we claim it, and PLAYER_HEARTS_LEVEL can't be re-derived, the Hearts of the
-// Faithful ritual increments the same field (RitualHeartsOfTheFaithful.cs:131).
+// Plays the unlock reveal once for each upgrade Archipelago grants.
+// The reveal is where the game applies the effect, such as an extra heart.
+// Owed reveals are saved per save slot. A lost reveal is a lost effect.
 internal static class UpgradeReveal
 {
     private const string Collection = "reveals";
 
     private static readonly List<UpgradeSystem.Type> Claimed = new();
 
-    // Which save Claimed belongs to, so loading another one can't replay its reveals
+    // The save slot Claimed was loaded for
     private static int loadedForSlot = -1;
 
-    // Takes over the reveal for an upgrade we just granted. Removing it from the game's pending
-    // list stops that routine replaying it the next time something else starts it.
+    // Takes over the reveal for an upgrade we just granted.
+    // Removed from the game's pending list, or the game's routine replays it next time it starts.
     internal static void Claim(UpgradeSystem.Type upgrade)
     {
         SyncToLoadedSave();
@@ -45,8 +42,8 @@ internal static class UpgradeReveal
 
         var manager = GameManager.GetInstance();
 
-        // The same lookup the Heart tiers make unguarded (UpgradeSystem.cs:918), so it has to be
-        // this and not PlayerFarming.Instance, which survives the player object being deactivated.
+        // The same lookup the Heart tiers make unguarded (UpgradeSystem :918).
+        // Not PlayerFarming.Instance, which survives the player object being deactivated.
         if (manager == null || UnityEngine.Object.FindObjectOfType<HealthPlayer>() == null)
         {
             return;
@@ -55,8 +52,7 @@ internal static class UpgradeReveal
         var upgrade = Claimed[0];
         Claimed.RemoveAt(0);
 
-        // Dropped before the coroutine starts, so a reveal that throws is lost rather than retried
-        // on every load from here on.
+        // Dropped before the coroutine starts. A reveal that throws isn't retried every load.
         Persist();
         manager.StartCoroutine(UpgradeSystem.OnUnlockAbility(upgrade));
     }
@@ -71,7 +67,7 @@ internal static class UpgradeReveal
         }
     }
 
-    // Reloads on a save change, so a quit mid-drain resumes and the leftovers stay off other saves
+    // Reloads Claimed when the loaded save changes. A quit mid-drain resumes on the next load.
     private static void SyncToLoadedSave()
     {
         var slot = SaveSlot.Current;
@@ -91,6 +87,8 @@ internal static class UpgradeReveal
         }
     }
 
+    // UnlockAbility already recorded the upgrade, and PLAYER_HEARTS_LEVEL can't be re-derived.
+    // Hearts of the Faithful raises the same field (RitualHeartsOfTheFaithful :131).
     private static void Persist()
     {
         if (Claimed.Count == 0)

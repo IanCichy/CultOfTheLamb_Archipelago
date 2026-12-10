@@ -3,9 +3,8 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Runs work on Unity's main thread that was handed over from the websocket thread. Teardown
-// reaches into save data, and collections like PlayerFoundTrinkets are plain Lists the main thread
-// iterates, so writing from a socket callback can throw mid-enumeration.
+// Queue of work that must run on Unity's main thread
+// The websocket thread enqueues, and the plugin's Update drains it
 internal static class MainThreadQueue
 {
     private static readonly Queue<Action> pending = new();
@@ -44,7 +43,6 @@ internal static class MainThreadQueue
             }
             catch (Exception e)
             {
-                // Never let one failed item stop the rest of the queue.
                 Log.LogError($"[AP] Queued main-thread work failed: {e}");
             }
         }

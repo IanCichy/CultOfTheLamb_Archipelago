@@ -5,9 +5,9 @@ using BepInEx;
 
 namespace Archipelago.CultOfTheLamb;
 
-// How many received items have been applied to each save. The key includes the save slot, since
-// "already applied" belongs to the save file. Reloading an earlier autosave leaves the count ahead
-// of what that save received, so those items are skipped.
+// How many received items have been applied to each save, kept in a config file.
+// Keyed by save slot, seed and AP slot.
+// Reloading an older autosave leaves the count ahead, and those items are skipped.
 internal static class AppliedItemStore
 {
     private static string StorePath =>
@@ -39,7 +39,7 @@ internal static class AppliedItemStore
         }
         catch (Exception e)
         {
-            // Losing the count means duplicate grants on reconnect, but never worth a crash.
+            // A lost count means duplicate grants on reconnect.
             Log.LogWarning($"[AP] Could not write {StorePath}: {e.Message}");
         }
     }
@@ -102,13 +102,14 @@ internal static class AppliedItemStore
         return result;
     }
 
-    // So a save that has connected but received nothing yet still reads as belonging to this seed
+    // Writes the key if it's missing.
+    // A save that connected but hasn't received anything still reads as this seed's.
     internal static void Claim(string key)
     {
         Set(key, Get(key));
     }
 
-    // Re-read only when the store file changes, since the menu asks once per row
+    // Store keys, re-read only when the file changes. The menu asks once per row.
     private static string[] cachedKeys;
     private static DateTime cachedStamp;
 

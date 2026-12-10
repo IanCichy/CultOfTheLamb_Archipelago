@@ -3,13 +3,13 @@ using Archipelago.MultiClient.Net;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Popups lead with the item and who gets it, since the player already knows what they just did.
-// Batched because milestone catch-up can send a dozen checks at once on every reconnect.
+// Popups for sent checks: the item and who gets it, else the location.
+// Several checks at once show as one count popup.
 internal static class CheckNotifier
 {
     private const string Game = "Cult of the Lamb";
 
-    // Null until the scout lands, and the popups then name the location instead
+    // Null while disconnected. Popups name the location until a check is scouted.
     internal static ScoutCache Scouts;
 
     internal static void Announce(ArchipelagoSession session, IReadOnlyList<long> checkIds)
@@ -21,13 +21,13 @@ internal static class CheckNotifier
 
         if (checkIds.Count == 1)
         {
-            // Green means a send, and no item type is green, so it never reads as a receive
+            // The sent color. No item type uses it.
             ApNotification.Show(
                 Describe(session, checkIds[0]), NotificationBase.Flair.Positive, ApColors.Sent);
             return;
         }
 
-        // A burst of checks is almost always a reconnect catching up, so it uses the info color
+        // A burst is almost always a reconnect catching up. Info color.
         ApNotification.Show($"Sent {checkIds.Count} checks",
             NotificationBase.Flair.Positive, ApColors.Info);
     }
@@ -52,7 +52,7 @@ internal static class CheckNotifier
         return $"{headline}\n{ApColors.Sanitize(location)}";
     }
 
-    // The lookup needs the datapackage, so it can fail and falls back to the id
+    // Falls back to the id when the datapackage lookup fails
     private static string LocationName(ArchipelagoSession session, long checkId)
     {
         if (Scouts != null)

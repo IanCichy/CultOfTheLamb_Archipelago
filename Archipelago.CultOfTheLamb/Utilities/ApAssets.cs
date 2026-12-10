@@ -5,16 +5,16 @@ using UnityEngine;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Assets are embedded resources because r2modman flattens plugin folders, making relative paths
-// unreliable. PNG rather than WebP, since Texture2D.LoadImage only decodes PNG and JPG.
+// Loads the mod's embedded images as textures and sprites.
+// Embedded because r2modman flattens plugin folders.
+// PNG, not WebP: Texture2D.LoadImage only decodes PNG and JPG.
 internal static class ApAssets
 {
     // RootNamespace + folder path + filename
     private const string CardResourceName = "Archipelago.CultOfTheLamb.Assets.APTarotCard.png";
     private const string IconResourceName = "Archipelago.CultOfTheLamb.Assets.ap_icon.png";
 
-    // Failures are memoized as null, so a bad resource name costs one manifest lookup, not one
-    // per call.
+    // Loaded textures by resource name. A failed load is stored as null and not retried.
     private static readonly Dictionary<string, Texture2D> textures = new();
 
     private static Sprite iconSprite;
@@ -22,8 +22,7 @@ internal static class ApAssets
     // Per size and pivot, keyed on hundredths of a world unit
     private static readonly Dictionary<string, Sprite> cardSprites = new();
 
-    // The pivot is chosen so the center lands on the original's. A plain centered pivot sinks
-    // base-anchored art into the shop counter. Null if the texture couldn't be loaded.
+    // The AP card sized to fit the original's bounds. Null if the texture couldn't load.
     internal static Sprite TarotCardSprite(Bounds original)
     {
         var texture = CardTexture();
@@ -46,8 +45,8 @@ internal static class ApAssets
 
         var width = height * texture.width / texture.height;
 
-        // A sprite's local bounds sit centered at size * (0.5 - pivot) from the transform, so
-        // this inverts that.
+        // Puts the card's center on the original's center.
+        // A plain centered pivot sinks base-anchored art into the shop counter.
         var pivot = new Vector2(
             0.5f - original.center.x / width,
             0.5f - original.center.y / height);
@@ -70,7 +69,7 @@ internal static class ApAssets
         return sprite;
     }
 
-    // For UI Images, where the RectTransform handles size, so it needs no fitting
+    // For UI Images. The RectTransform sets the size.
     internal static Sprite IconSprite()
     {
         if (iconSprite != null)
@@ -124,7 +123,7 @@ internal static class ApAssets
         {
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
-            // Without this Unity destroys it on scene load as scene content. MakeSprite does the same.
+            // Without this Unity destroys it on scene load. MakeSprite does the same.
             hideFlags = HideFlags.HideAndDontSave,
         };
 
@@ -146,7 +145,7 @@ internal static class ApAssets
         using var stream = assembly.GetManifestResourceStream(name);
         if (stream == null)
         {
-            // Almost always a csproj EmbeddedResource mismatch, so list what is embedded
+            // Usually a csproj EmbeddedResource mismatch. Lists what is embedded.
             Log.LogWarning($"[AP] Embedded resource '{name}' not found. Available: "
                 + string.Join(", ", assembly.GetManifestResourceNames()));
             return null;

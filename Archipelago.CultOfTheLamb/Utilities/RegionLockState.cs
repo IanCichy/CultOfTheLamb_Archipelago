@@ -2,15 +2,14 @@ using System.Collections.Generic;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Which regions Archipelago currently allows, static so Harmony patches can consult it, written
-// only by RegionUnlockService. Unlocking alone isn't enough to gate regions:
-// Interaction_BaseDungeonDoor.OnInteract() opens a door purely on the follower-count requirement
-// (HaveFollowers), never consulting UnlockedDungeonDoor, so an AP-locked door needs a real block.
+// Which regions Archipelago currently allows. Written by RegionUnlockService, read by patches.
+// Interaction_BaseDungeonDoor.OnInteract (:323) opens on follower count alone (HaveFollowers).
+// It never checks UnlockedDungeonDoor. A locked door needs a real block.
 internal static class RegionLockState
 {
     private static readonly HashSet<FollowerLocation> unlocked = new();
 
-    // Locking is enforced only while this is true, or a disconnected session locks every door
+    // Locks apply only while this is true, else a disconnected session locks every door
     internal static bool Active { get; set; }
 
     internal static void Reset()
@@ -24,8 +23,8 @@ internal static class RegionLockState
         unlocked.Add(location);
     }
 
-    // True for the 4 base-game Bishop regions, the only ones AP gates. Asks the region table and
-    // not the check-id map, because which dungeons exist is game knowledge, true before a connect
+    // True for the 4 base-game Bishop regions, the only ones AP gates.
+    // Uses the region table, not the check-id map. It works before a connect.
     internal static bool IsManaged(FollowerLocation location) =>
         RegionMapping.RegionToDungeonLocation.ContainsValue(location);
 
