@@ -1,14 +1,14 @@
-"""Follower forms and decorations as checks and items. The game drops a random unowned form or
-decoration from the region's pool, so each region gets numbered checks ("Darkwood - Follower Form
-3" at three owned). The items are Twitch, event and crossover cosmetics; paid packs, the plush
-bonus and the pre-order form are never items."""
+"""Follower forms and decorations as checks and items.
+The game drops a random unowned one from the region's pool, so each region gets numbered checks
+("Darkwood - Follower Form 3" at three owned).
+The items are Twitch, event and crossover cosmetics. Never paid packs, the plush bonus or the
+pre-order form."""
 
 from typing import Dict, List, NamedTuple, Tuple
 
-# Region -> how many of its forms a player can earn, from the client's F9 pool dump: WorshipperData
-# entries with that DropLocation that aren't bosses, blacklisted, hidden or invariant. That is the
-# game's random-drop filter (DataManager.GetRandomLockedSkin) less hidden forms, which only drop
-# once already held.
+# Region -> how many of its forms a player can earn, from the client's F9 pool dump.
+# WorshipperData entries with that DropLocation that aren't bosses, blacklisted, hidden or
+# invariant. That's DataManager.GetRandomLockedSkin's filter, less hidden forms.
 FORM_CHECKS: Dict[str, int] = {
     "Darkwood": 7,
     "Anura": 7,
@@ -16,9 +16,9 @@ FORM_CHECKS: Dict[str, int] = {
     "Silk Cradle": 5,
 }
 
-# Region -> how many of its decoration set a player can earn, from the same dump. Each region's
-# chests and shops draw from one DataManager.DecorationType (GetDecorationListFromLocation), less
-# the game's blacklist. None is gated by a tech, so no item can count toward them.
+# Region -> how many of its decoration set a player can earn, from the same dump.
+# Each region draws from one DecorationType (DataManager.GetDecorationListFromLocation), less the
+# game's blacklist. None is gated by a tech.
 DECORATION_CHECKS: Dict[str, int] = {
     "Darkwood": 7,
     "Anura": 5,
@@ -26,7 +26,7 @@ DECORATION_CHECKS: Dict[str, int] = {
     "Silk Cradle": 7,
 }
 
-# Region -> the game's names for its pools, sent to the client so both sides agree.
+# Region -> the game's names for its pools, sent to the client
 REGION_FORM_POOLS: Dict[str, str] = {
     "Darkwood": "Dungeon1",
     "Anura": "Dungeon2",
@@ -40,36 +40,34 @@ REGION_DECORATION_SETS: Dict[str, str] = {
     "Silk Cradle": "Spider",
 }
 
-# Forms that come from one fixed place rather than a region's random drop, so they get a named
-# check. Each source is confirmed in play or in the decompile, as noted beside it.
+# A form from one fixed source instead of a region's random drop, with a named check
 class NamedForm(NamedTuple):
     location: str
     region: str
     skin: str
-    # Other regions the form's source needs, beyond the one it sits in.
+    # Other regions the source needs, beyond the one it sits in
     also_needs: Tuple[str, ...] = ()
 
 
 NAMED_FORM_CHECKS: List[NamedForm] = [
-    # Found at Ratau's Lonely Shack, which is open from the start.
+    # At Ratau's Lonely Shack, open from the start
     NamedForm("Lonely Shack - Shrew Form", "Cult", "Shrew"),
-    # Dropped once five squirrels have been caught (CritterSquirrel.cs:238-259). They run around
-    # Darkwood's rooms.
+    # Drops once five of Darkwood's squirrels are caught, CritterSquirrel (:238-259)
     NamedForm("Darkwood - Squirrel Form", "Darkwood", "Squirrel"),
-    # A pickup beside Midas's throne in Midas's Cave, Silk Cradle's hub. Placed in the scene
-    # rather than in code, so the skin name still needs an F9 to confirm.
+    # A pickup beside Midas's throne in Midas's Cave, Silk Cradle's hub.
+    # Placed in the scene. The skin name still needs an F9 to confirm.
     NamedForm("Midas's Cave - Starfish Form", "Silk Cradle", "Starfish"),
-    # Catching the crab in Smuggler's Sanctuary, Anchordeep's hub (Interaction_CatchSpider.cs:66).
+    # Catch the crab in Smuggler's Sanctuary, Anchordeep's hub, Interaction_CatchSpider (:66)
     NamedForm("Smuggler's Sanctuary - Crab Form", "Anchordeep", "Crab"),
-    # The lighthouse keeper in Pilgrim's Passage wants 25 Crystal, which comes from Anchordeep
-    # (HubShoreManager.cs:206-223, then GiveCrystalSkin).
+    # The lighthouse keeper in Pilgrim's Passage wants 25 Crystal from Anchordeep.
+    # HubShoreManager (:206-223), then GiveCrystalSkin.
     NamedForm("Pilgrim's Passage - Axolotl Form", "Darkwood", "Axolotl", ("Anchordeep",)),
-    # Catch 10 spiders at your base at night, from day 5, then bury the skull that drops
-    # (Interaction_CatchSpider.cs:99, Interaction_WebberSkull.cs:245-316).
+    # Catch 10 spiders at the base from day 5, then bury the skull that drops.
+    # Interaction_CatchSpider (:99), Interaction_WebberSkull (:245-316).
     NamedForm("Base - Webber Form", "Cult", "Webber"),
 ]
 
-# Append-only, like every other item block: ids come from list position.
+# Item ids come from list position: append only
 FORM_ITEM_OFFSET = 900
 DECORATION_ITEM_OFFSET = 930
 
@@ -88,8 +86,8 @@ class CosmeticItem(NamedTuple):
 
 
 # Twitch drops and the support-streamer form (DataManager.ActivateTwitchDrop*,
-# ActivateSupportStreamer), then the event and promo forms (SpecialEventSkins). All free, and none
-# can be earned once its drop or event is over.
+# ActivateSupportStreamer), then the event and promo forms (SpecialEventSkins).
+# All free, and none can be earned once its drop or event is over.
 FORM_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Twitch Mouse", "TwitchMouse"),
     CosmeticItem("Twitch Cat", "TwitchCat"),
@@ -113,9 +111,9 @@ FORM_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Volvy", "Volvy"),
 ]
 
-# Twitch drops, then the event and crossover sets (DecorationType.Special_Events and the Christmas
-# set). The paid Cultist, Heretic, Sinful and Pilgrim structures and DECORATION_PLUSH are left
-# out, and so are the seven Don't Starve pieces Webber's grave unlocks.
+# Twitch drops, then the event and crossover sets (DecorationType.Special_Events and Christmas).
+# Not the paid Cultist, Heretic, Sinful and Pilgrim structures, or DECORATION_PLUSH.
+# Not the seven Don't Starve pieces Webber's grave unlocks.
 DECORATION_ITEMS: List[CosmeticItem] = [
     CosmeticItem("Twitch Crown Flag", "DECORATION_TWITCH_FLAG_CROWN"),
     CosmeticItem("Twitch Mushroom Bag", "DECORATION_TWITCH_MUSHROOM_BAG"),

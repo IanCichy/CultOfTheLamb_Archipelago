@@ -11,15 +11,14 @@ from .cosmetics import NAMED_FORM_CHECKS
 from .locations import SNAIL_SHRINE_COUNT, location_table
 from .regions import REGION_NAMES
 
-# The progressive item the curated Divine Inspiration block gates on, and its copy count. Read off
-# the table so a renamed or retiered item can't leave the rule silently unsatisfiable.
+# The progressive item the curated Divine Inspiration block gates on, and its copy count
 PROGRESSIVE_CULT = DI_GATE_ITEM.item_name
 _DI_CULT_TIERS = len(DI_GATE_ITEM.upgrades)
 
 if TYPE_CHECKING:
     from . import CultOfTheLambWorld
 
-# Region -> Bishop / Witness location names, which must match locations.py exactly.
+# Region -> Bishop / Witness location names. Must match locations.py exactly.
 BISHOP_LOCATIONS = {
     "Darkwood": "Darkwood - Leshy",
     "Anura": "Anura - Heket",
@@ -38,8 +37,8 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
     player = world.player
     multiworld = world.multiworld
 
-    # region_order[0] is free, set in generate_early. Each region after it needs its own named
-    # item, or one more progressive copy than the region before it.
+    # region_order[0] is free. Each region after it needs its named item,
+    # or one more progressive copy than the region before it.
     if world.regions_are_gated:
         for i, region_name in enumerate(world.region_order[1:], start=1):
             entrance = multiworld.get_entrance(f"Cult -> {region_name}", player)
@@ -57,31 +56,27 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
         if world.options.randomize_tarot_cards:
             set_depth_rules(world, "TarotCard")
 
-        # Banded: these fire on filling the Devotion meter, and no item makes that faster, so there
-        # is no real rule to write.
-        # exclude_tail=False because the block brings exactly as many items as locations and no
-        # filler, so excluding its deepest band fails generation. Nothing can be blocked there
-        # anyway, since that band already needs every locked region open.
+        # Banded: these fire on filling the Devotion meter, and no item speeds that up.
+        # exclude_tail=False: the block brings as many items as locations and no filler.
+        # Excluding its deepest band fails generation.
         if world.divine_inspiration_enabled and not world.divine_inspiration_is_curated:
             set_depth_rules(world, "DivineInspiration", exclude_tail=False)
 
-        # Where the player picks the techs, the multiworld can't know which buildings exist, so
-        # they're banded by tier. The modes that hand out techs get a real rule instead.
+        # Banded by tier where the player picks the techs.
+        # The modes that hand out techs get a real rule in set_building_tech_rules.
         if world.options.building_checks and not world.building_tech_requirements:
             set_building_depth_rules(world)
 
         if world.options.broom_checks:
             set_depth_rules(world, "Broom")
 
-    # Not gated on regions_are_gated: the rule asks for the Bishops, so it holds in an
-    # all_unlocked seed too.
+    # Outside the gated block on purpose. all_unlocked seeds need these rules too.
     if world.goal_reaches_all_bishops:
         set_woolhaven_rules(world)
 
-    # Outside the gated block, since a tech item is a real requirement in an all_unlocked seed too.
     set_building_tech_rules(world)
 
-    # After both building rules above, which replace a location's rule rather than add to it.
+    # After both building rules above: they replace a location's rule, this adds to it
     if world.options.building_checks:
         set_building_material_rules(world)
 
@@ -92,32 +87,26 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
     if world.form_checks_on:
         set_named_form_rules(world)
 
-    # Outside the gated block: Progressive Cult exists in every curated seed, so this rule holds
-    # in an all_unlocked seed too.
     if world.divine_inspiration_is_curated:
         set_curated_di_rules(world)
 
-    # Real item rules, so they hold in an all_unlocked seed too. set_rule overwrites, so these
-    # locations must never also get a depth band.
+    # set_rule overwrites. These locations must never also get a depth band.
     if world.options.randomize_weapons:
         set_equipment_rules(world, "Weapon", world.weapons, world.starting_weapons)
     if world.options.randomize_curses:
         set_equipment_rules(world, "Curse", world.curses, world.starting_curses)
 
 
-    # Reaching a Bishop/Witness location counts as beating it, the standard AP assumption, so
-    # victory is a reachable count rather than a synthetic "defeated" item.
+    # Reaching a Bishop or Witness location counts as beating it
     if world.options.goal == "narinder":
-        # Narinder has no location, since a check at the win pays nothing. The Gateway opens
-        # only after all four Bishops die, so this is the same statement.
+        # Narinder has no location. The Gateway opens once all four Bishops are dead.
         multiworld.completion_condition[player] = lambda state: all(
             state.can_reach_location(location_name, player)
             for location_name in BISHOP_LOCATIONS.values()
         )
         return
 
-    # early_narinder counts Bishops too. Once that many are dead the client opens the
-    # Gateway, and the Narinder fight behind it needs no item, so the count is the whole rule.
+    # early_narinder counts Bishops too. The client opens the Gateway once that many are dead.
     track = WITNESS_LOCATIONS if world.options.goal == "witnesses" else BISHOP_LOCATIONS
     required = world.options.required_count.value
     multiworld.completion_condition[player] = lambda state: sum(
@@ -125,15 +114,15 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
     ) >= required
 
 
-# Region access items in a gated seed, named or progressive: one per region after the free first.
-# The deepest band requires all of them, which is what stops the last one being buried.
+# Region access items in a gated seed: one per region after the free first.
+# The deepest band needs all of them. The last one can't be buried there.
 _MAX_REGION_COPIES = len(REGION_NAMES) - 1
 
 # Bands per repeatable block: 0, 1, 2 ... _MAX_REGION_COPIES locked regions open.
 _BANDS = _MAX_REGION_COPIES + 1
 
-# Divine Inspiration tier -> locked regions a building check needs open. Five tiers but only
-# three locked regions, so the top two share the deepest band.
+# Divine Inspiration tier -> locked regions a building check needs open.
+# Tiers 4 and 5 share the deepest band.
 _BUILDING_TIER_COPIES = {1: 0, 2: 1, 3: 2, 4: 3, 5: 3}
 
 # The only region whose dungeons have the snails that drop Shells.
@@ -141,9 +130,8 @@ SHELL_REGION = "Anura"
 
 
 def set_equipment_rules(world: "CultOfTheLambWorld", prefix, families, starting) -> None:
-    """Gate each weapon/curse check on the item that unlocks its family. The client filters what
-    podiums may offer, so a family can't be equipped until its item arrives; that is a real
-    constraint, so these skip the depth bands."""
+    """Gates each weapon/curse check on the item that unlocks its family.
+    Podiums only offer a family once its item arrives. No depth bands."""
     player = world.player
     already = {e.display for e in starting}
 
@@ -151,8 +139,7 @@ def set_equipment_rules(world: "CultOfTheLambWorld", prefix, families, starting)
         if family.display in already:
             continue
         set_rule(
-            # The location keeps the game's own name, while the AP item carries its category
-            # prefix. They are deliberately different strings.
+            # The location name has the bare game name. The item name has the category prefix.
             world.multiworld.get_location(f"{prefix} - {family.display}", player),
             lambda state, name=family.item_name: state.has(name, player),
         )
@@ -161,15 +148,13 @@ def set_equipment_rules(world: "CultOfTheLambWorld", prefix, families, starting)
 def set_depth_rules(
     world: "CultOfTheLambWorld", category: str, exclude_tail: bool = True
 ) -> None:
-    """Spread a repeatable "Cult" block across spheres, and keep progression out of its tail.
-    Cult is free, so without bands the fill could put a region unlock at "Sermon Upgrade 32". The
-    deepest band needs every locked region, so the last unlock has nowhere late to go, and it is
-    EXCLUDED so progression lands on bosses and shops instead."""
+    """Spreads a repeatable "Cult" block across spheres by how many locked regions are open.
+    Without bands a region unlock could sit at "Sermon Upgrade 32".
+    The deepest band is EXCLUDED unless exclude_tail is False."""
     player = world.player
     include_dlc = bool(world.options.include_woolhaven)
 
-    # location_table order defines "deeper". Filtered to what this seed created, since
-    # create_regions drops some locations, such as starting cards.
+    # location_table order sets depth. Only locations this seed created.
     created = {location.name for location in world.multiworld.get_locations(player)}
 
     locations = [
@@ -181,8 +166,8 @@ def set_depth_rules(
     if not locations:
         return
 
-    # Base-game locations are banded on the base-game count alone, so turning Woolhaven on doesn't
-    # make them shallower. DLC ones are banded by their place in the whole list.
+    # Base-game locations band on the base-game count alone. Woolhaven doesn't move them.
+    # DLC ones band by their place in the whole list.
     base_count = sum(1 for name in locations if not location_table[name].dlc)
     base_band = max(1, base_count // _BANDS)
     full_band = max(1, len(locations) // _BANDS)
@@ -207,9 +192,9 @@ def set_depth_rules(
 
 
 def set_curated_di_rules(world: "CultOfTheLambWorld") -> None:
-    """Gate the deeper curated Divine Inspiration checks on Progressive Cult. Each Cult tier
-    raises the Shrine's capacity and how many Followers can pray, so the tier held sets how fast
-    this block pays out. No excluded tail, since the block brings no filler of its own."""
+    """Gates the deeper curated Divine Inspiration checks on Progressive Cult copies.
+    Each Cult tier raises the Shrine's capacity and how many Followers can pray.
+    No excluded tail: the block brings no filler of its own."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
 
@@ -221,8 +206,7 @@ def set_curated_di_rules(world: "CultOfTheLambWorld") -> None:
     if not locations:
         return
 
-    # Quarters, so the requirement tracks the block's length rather than a fixed cutoff. The
-    # length is a YAML range and can be anything from 5 to 69.
+    # Quarters of the block, whatever its length
     band_size = max(1, len(locations) // 4)
 
     for index, location_name in enumerate(locations):
@@ -237,9 +221,9 @@ def set_curated_di_rules(world: "CultOfTheLambWorld") -> None:
 
 
 def set_woolhaven_rules(world: "CultOfTheLambWorld") -> None:
-    """Reaching Woolhaven takes all four Bishops, and its cards then need long chains (Koka's shop
-    and board, Rotten followers) the logic doesn't model, so they are excluded. The rule asks for
-    the Bishop locations, which carry their own gates, and add_rule keeps the depth band."""
+    """Gates the Woolhaven tarot checks on all four Bishop locations, on top of the depth band.
+    They're EXCLUDED: the logic doesn't model their chains (Koka's shop and board, Rotten
+    followers)."""
     player = world.player
 
     for name, data in location_table.items():
@@ -260,8 +244,8 @@ def set_woolhaven_rules(world: "CultOfTheLambWorld") -> None:
 
 
 def set_building_depth_rules(world: "CultOfTheLambWorld") -> None:
-    """Band the building checks by the Divine Inspiration tier that unlocks them. Pacing, not
-    logic: the real rule would name the unlocking item, which these modes don't have."""
+    """Bands the building checks by the Divine Inspiration tier that unlocks them.
+    For the modes with no tech items."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
 
@@ -279,15 +263,14 @@ def set_building_depth_rules(world: "CultOfTheLambWorld") -> None:
                 lambda state, count=required: world.has_domains(state, count),
             )
 
-        # The deepest band is excluded rather than called unreachable, as in set_depth_rules.
+        # The deepest band is EXCLUDED, as in set_depth_rules
         if required == _MAX_REGION_COPIES:
             location.progress_type = LocationProgressType.EXCLUDED
 
 
 def set_building_tech_rules(world: "CultOfTheLambWorld") -> None:
-    """Gate each building check on the item that unlocks its structure, in checks_and_techs and
-    curated_checks only. The tech is the type StructuresData.GetUnlocked checks before the
-    structure can be placed."""
+    """Gates each building check on the tech item that unlocks its structure.
+    checks_and_techs and curated_checks only."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
 
@@ -301,10 +284,9 @@ def set_building_tech_rules(world: "CultOfTheLambWorld") -> None:
 
 
 def set_building_material_rules(world: "CultOfTheLambWorld") -> None:
-    """A building also needs its material source: one region's crop, or a Refinery. The region
-    applies in every mode, since the tech modes ask only for the tech and the bands only count
-    regions. The Refinery only where techs are items: in the points modes the bands already put
-    these at or past the Refinery's tier, where it is the central node."""
+    """Adds each building's material source: its one region, or a Refinery.
+    The region rule applies in every mode.
+    The Refinery rule only where techs are items. Elsewhere the tier bands already cover it."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
     refinery = None
@@ -342,9 +324,10 @@ def set_named_form_rules(world: "CultOfTheLambWorld") -> None:
 
 
 def set_snail_shrine_rules(world: "CultOfTheLambWorld") -> None:
-    """Snail Shrine N is the Nth shrine lit, in any order, so it needs N reachable shrines. Shells
-    only come from Anura's snails, and there is one shrine at the Lonely Shack plus one in each
-    region's hub, so Anura open gives two and each other open region adds one."""
+    """Snail Shrine N is the Nth shrine lit, in any order, so it needs N reachable shrines.
+    Shells only come from Anura's snails.
+    One shrine is at the Lonely Shack and one in each hub.
+    Anura open gives two, each other open region one more."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
     others = [region for region in REGION_NAMES if region != SHELL_REGION]

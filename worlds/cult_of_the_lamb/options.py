@@ -192,9 +192,9 @@ class SermonXpCap(Range):
     default = 20
 
 
-# Ceiling for StructuresData.BuildDurationGameMinutes, which despite the name is a build
-# progress total rather than a duration: a player hammer swing adds 5, while an assigned
-# Follower accrues it in game time. 30 is six swings, the same as a Bed or a Farm Plot.
+# Ceiling for StructuresData.BuildDurationGameMinutes, a build progress total, not a duration.
+# A hammer swing adds 5, Interaction_PlayerBuild (:133). A Follower adds game time.
+# 30 is six swings, the same as a Bed or a Farm Plot.
 FAST_BUILD_MINUTES = 30
 
 
@@ -543,8 +543,8 @@ class DeathLink(Choice):
     display_name = "Death Link"
     option_off = 0
     option_classic = 1
-    # Most games make death_link a Toggle, so group YAMLs set it to true or false. Without these a
-    # plain `death_link: true` fails generation, because a Choice only matches its own names.
+    # Accepts `death_link: true/false`, which most games use for a Toggle.
+    # A Choice only matches its own names. Without these, generation fails.
     alias_true = 1
     alias_false = 0
     default = 0

@@ -11,25 +11,24 @@ from .locations import (
 if TYPE_CHECKING:
     from . import CultOfTheLambWorld
 
-# The four base regions, in the game's own order. Which one is free and the order of the rest is
-# rolled per seed in CultOfTheLambWorld.generate_early; this list only builds the region graph.
+# The four base regions, in the game's own order.
+# The seed's unlock order is region_order, rolled in generate_early.
 REGION_NAMES = ["Darkwood", "Anura", "Anchordeep", "Silk Cradle"]
 
-# Its home-base door demands sacrificing a Follower to open, a rough opening move for a seed.
-# randomized_safe_start exists to avoid exactly that.
+# Its door at the base costs a Follower sacrifice. randomized_safe_start never puts it first.
 SACRIFICE_GATED_REGION = "Silk Cradle"
 
 
 def create_regions(world: "CultOfTheLambWorld") -> None:
-    """Builds this seed's region graph and hangs each enabled block's locations off it."""
+    """Builds this seed's region graph and adds each enabled block's locations."""
     player = world.player
     multiworld = world.multiworld
 
     include_dlc = bool(world.options.include_woolhaven)
 
-    # On a goal that doesn't need all four Bishops, Woolhaven's cards sit past the win. Dropped
-    # rather than ruled, like POSTGAME_TAROT_CARDS, so no other player's item gets stranded there.
-    # Cards only: the sermons and Battler's Bludgeon are earned at home.
+    # Woolhaven's tarot checks, dropped when the goal doesn't need all four Bishops.
+    # Dropped, not ruled: they'd sit past the win holding other players' items.
+    # Cards only: the sermons and Battler's Bludgeon are earned at the base.
     woolhaven_out = set()
     if include_dlc and not world.goal_reaches_all_bishops:
         woolhaven_out = {
@@ -43,9 +42,9 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     multiworld.regions.append(cult)
     menu.connect(cult)
 
-    # location_table keeps every card because its ids are positional, so cards with no check are
-    # filtered by name, for both blocks below. A starting card can never be earned again, and
-    # cards handed back to the game (the 15 defaults, shop cards with shop checks off) get no item.
+    # Locations this seed skips, filtered by name. location_table keeps them for stable ids.
+    # Starting cards, and cards handed back to the game (the 15 defaults, shop cards with shop
+    # checks off).
     managed = {card.display for card in world.tarot_cards}
     begins_with = {card.display for card in world.starting_tarot_cards}
     starting = {
@@ -53,19 +52,17 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
         if card.display not in managed or card.display in begins_with
     }
 
-    # Starting weapon and curse families are dropped for the same reason: you can't earn what you
-    # already have. One filter then covers all three blocks.
+    # Starting weapon and curse families
     starting |= {f"Weapon - {w.display}" for w in world.starting_weapons}
     starting |= {f"Curse - {c.display}" for c in world.starting_curses}
 
-    # curated_checks shortens the Divine Inspiration block. The tail is dropped by name rather than
-    # trimmed from location_table, whose ids are positional and append-only.
+    # Divine Inspiration checks past divine_inspiration_location_count
     starting |= {
         f"Divine Inspiration {n}"
         for n in range(world.divine_inspiration_location_count + 1, DIVINE_INSPIRATION_COUNT + 1)
     }
 
-    # Only enabled blocks, so a seed never carries unreachable locations for one it isn't using.
+    # Only enabled blocks
     cult_categories = set()
     if world.options.randomize_sermon_upgrades:
         cult_categories.add("Sermon")
@@ -98,8 +95,7 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     if world.options.tarot_shop_checks:
         region_categories.add("TarotShop")
     if world.options.randomize_tarot_cards:
-        # Cards earned in one region: knucklebones opponents met there, Helob's follower shop,
-        # the Pilgrim's Passage fisherman. The region graph is their real logic, so no depth bands.
+        # Cards earned in one region (REGION_TAROT_CARDS). No depth bands.
         region_categories.add("TarotCardRegion")
     if world.form_checks_on:
         region_categories.add("FollowerForm")
@@ -108,8 +104,7 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
 
     for region_name in REGION_NAMES:
         region = Region(region_name, player, multiworld)
-        # Same starting-card exclusion as Cult: a region-tied card the player begins with can't
-        # be earned there either.
+        # Same skipped-location filter as Cult
         add_locations(region, [
             name for name in get_locations_for_region(
                 region_name, include_dlc, categories=region_categories)
@@ -119,7 +114,7 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
         cult.connect(region, f"Cult -> {region_name}")
 
 
-# Broom levels past what the game can reach. See BROOM_REACHABLE_LEVELS.
+# Broom levels the game can't reach. See BROOM_REACHABLE_LEVELS.
 UNREACHABLE_BROOM = {
     f"Broom Level {n}" for n in range(BROOM_REACHABLE_LEVELS + 1, BROOM_LEVEL_COUNT + 1)
 }
