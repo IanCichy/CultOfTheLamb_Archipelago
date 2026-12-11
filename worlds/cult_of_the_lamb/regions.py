@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 # The seed's unlock order is region_order, rolled in generate_early.
 REGION_NAMES = ["Darkwood", "Anura", "Anchordeep", "Silk Cradle"]
 
-# Its door at the base costs a Follower sacrifice. randomized_safe_start never puts it first.
+# Shamura turns three of your Followers against you over your first runs there.
+# randomized_safe_start never puts it first.
 SACRIFICE_GATED_REGION = "Silk Cradle"
 
 

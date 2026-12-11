@@ -9,14 +9,6 @@ using Newtonsoft.Json.Linq;
 
 namespace Archipelago.CultOfTheLamb.Services;
 
-// Matches ObjectiveGuidePinning in options.py.
-internal enum GuideHudMode
-{
-    Off = 0,
-    GoalOnly = 1,
-    Everything = 2,
-}
-
 // One guide line: quest type, group, progress probe and text builder.
 internal sealed class QuestGuideEntry
 {
@@ -80,7 +72,6 @@ internal class QuestGuideService : IService
     private const int IdTarotShop = 9010;
 
     private readonly ArchipelagoSession session;
-    private readonly GuideHudMode hudMode;
     private readonly List<QuestGuideEntry> entries;
 
     private void ForgetSave()
@@ -99,20 +90,18 @@ internal class QuestGuideService : IService
 
     internal QuestGuideService(
         ArchipelagoSession session,
-        GuideHudMode hudMode,
         int goal,
         int requiredCount,
         IReadOnlyList<string> regionOrder,
         IReadOnlyDictionary<string, object> slotData)
     {
         this.session = session;
-        this.hudMode = hudMode;
         entries = BuildEntries(goal, requiredCount, regionOrder, slotData);
     }
 
     public void Register()
     {
-        Log.LogInfo($"[AP] Objective guide active: {entries.Count} line(s), HUD mode {hudMode}.");
+        Log.LogInfo($"[AP] Objective guide active: {entries.Count} line(s).");
         // Everything else is idempotent and lives in Tick.
         // Connecting from the main menu catches up once a save loads.
         Tick();
@@ -187,8 +176,7 @@ internal class QuestGuideService : IService
             EnsureObjectivesAdded(dataManager);
         }
 
-        // Nothing of ours is tracked when pinning is off, and the pause-menu log rebuilds itself.
-        if (textChanged && hudMode != GuideHudMode.Off)
+        if (textChanged)
         {
             RefreshTrackedText(dataManager);
         }
@@ -272,17 +260,8 @@ internal class QuestGuideService : IService
 
         added = true;
 
-        // Untracks the groups the HUD mode leaves unpinned, once. Add can auto-track them.
-        // If the player later evicts ours, they can re-pin from the quest log.
-        if (hudMode != GuideHudMode.Everything)
-        {
-            Untrack(dataManager, ChecklistGroupId);
-        }
-
-        if (hudMode == GuideHudMode.Off)
-        {
-            Untrack(dataManager, GoalGroupId);
-        }
+        // Pins the goal once. The player pins or unpins anything after that from the quest log.
+        Untrack(dataManager, ChecklistGroupId);
 
         Log.LogInfo($"[AP] Objective guide added to save slot {lastSaveSlot} "
             + $"({entries.Count - present.Count} new line(s), {present.Count} already present).");
@@ -300,7 +279,7 @@ internal class QuestGuideService : IService
         objective.FailLocked = true;
         objective.AutoRemoveQuestOnceComplete = false;
 
-        ObjectiveManager.Add(objective, autoTrack: hudMode != GuideHudMode.Off && entry.GroupId == GoalGroupId);
+        ObjectiveManager.Add(objective, autoTrack: entry.GroupId == GoalGroupId);
     }
 
     private static void Untrack(DataManager dataManager, string groupId)
@@ -715,7 +694,7 @@ internal class QuestGuideService : IService
 
         var lines = new List<string>
         {
-            $"Objective guide: {entries.Count} line(s), HUD mode {hudMode}, added={added}, "
+            $"Objective guide: {entries.Count} line(s), added={added}, "
             + $"save slot {lastSaveSlot}.",
         };
 

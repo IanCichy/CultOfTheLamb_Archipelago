@@ -71,13 +71,11 @@ game.
 > [!IMPORTANT]
 > You can only connect once you have loaded into your save. Right after loading into your cult
 > is going to be the best time. Connecting is what unlocks your starting region and hands you
-> anything you are owed, and all of that gets written into the loaded save, so there has to be
-> one.
+> anything you are owed.
 
    - Open the pause menu and click **Archipelago**, which opens a new dialogue box. Fill in your server (e.g. `archipelago.gg`) and port (e.g. `38281`) in their own boxes, slot name (the name from your `.yaml` file) and
    password (leave blank if none). Click **Connect**.
       - The Archipelago dialogue box will tell you it's connected to a server
-      - The main menu has the same panel, so you can type your details in early. Connecting still needs a save loaded
       - If it doesn't connect, the box says why. A wrong slot name is the usual cause, and it
         has to match the `name:` in your YAML exactly
    - Quitting to the main menu disconnects you, so the connection can't follow you into a

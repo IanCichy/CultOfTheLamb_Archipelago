@@ -5,15 +5,12 @@ from Options import Choice, PerGameCommonOptions, Range, Toggle
 
 
 class Goal(Choice):
-    """
-    Bishops: Defeat Required Count of the four Bishops (Leshy, Heket, Kallamar, Shamura).
-    Witnesses: Defeat Required Count of the four Witnesses (Agares, Bathin, Astaroth,
-    Allocer). Each Witness only becomes fightable after its region's Bishop is defeated.
-    Narinder: Beat the game. The Gateway only opens once all four Bishops are dead, so this is
-    the longest goal and always needs every region. Required Count does not apply to it.
-    Early Narinder: Defeat Required Count of the four Bishops, and the Gateway opens as
-    if all four were dead. Beating Narinder wins. The Bishops you skip stay alive and fightable.
-    """
+    """bishops:   defeat N of Leshy / Heket / Kallamar / Shamura
+    witnesses: defeat N of Agares / Bathin / Astaroth / Allocer
+               (each Witness only becomes fightable after its region's Bishop is beaten)
+    narinder:  beat the game. Always needs every region, and ignores required_count
+    early_narinder: defeat required_count Bishops and the Gateway opens as if all four
+               were dead, then beat Narinder to win."""
     display_name = "Goal"
     option_bishops = 0
     option_witnesses = 1
@@ -23,11 +20,9 @@ class Goal(Choice):
 
 
 class RequiredCount(Range):
-    """How many of the Goal's four encounters must be defeated to win.
-
-    Ignored when the Goal is Narinder: there is only one of him. On Early Narinder it is
-    how many Bishops open the Gateway.
-    """
+    """How many of the goal's four encounters are required to win (1-4). Lowering this does not
+    change the location or item counts, only how early the completion condition trips. On
+    early_narinder it is how many Bishops are required before you can fight Narinder."""
     display_name = "Required Count"
     range_start = 1
     range_end = 4
@@ -35,8 +30,8 @@ class RequiredCount(Range):
 
 
 class NarinderRitualFollowers(Range):
-    """How many Followers the portal before Narinder needs to open.
-    The vanilla game requires 20 Followers."""
+    """How many Followers the portal before Narinder needs to open (0-20).
+    Vanilla default is 20 Followers."""
     display_name = "Narinder Ritual Followers"
     range_start = 0
     range_end = 20
@@ -44,56 +39,22 @@ class NarinderRitualFollowers(Range):
 
 
 class ArchipelagoObjectiveGuide(Toggle):
-    """Add an Archipelago checklist to the in-game quest log.
-
-    This adds an Archipelago group to the pause menu's Quests tab: your goal,
-    your region access, and one line per active check
-    type, each ticking itself off as you finish it.
-
-    Display only. It adds no checks and no items, so turning it off changes nothing about the
-    seed. Progress comes from what the server recorded for your slot."""
+    """Adds an Archipelago checklist to the pause menu's Quests tab: the win condition, region
+    access, and one live-progress line per active check block. Pure guidance: it creates no
+    locations and no items."""
     display_name = "Archipelago Objective Guide"
     default = True
 
 
-class ObjectiveGuidePinning(Choice):
-    """How much of the Archipelago checklist is pinned to the on-screen tracker.
-
-    The tracker only holds three quest groups at a time, so pinning everything can push the
-    quest you're actually doing off screen. The full list is always in the pause menu.
-
-    off: nothing on screen.
-    goal_only: your goal and region access, one or two lines.
-    everything: the whole checklist, which uses two of your three tracker slots.
-
-    Ignored when Archipelago Objective Guide is off.
-    """
-    display_name = "Objective Guide Pinning"
-    option_off = 0
-    option_goal_only = 1
-    option_everything = 2
-    default = 1
-
-
 class VanillaFollowerQuests(Choice):
-    """How much of the game's own follower-quest table stays in rotation.
+    """How much of the game's own ~87 follower quests stays in rotation. Most are busywork that
+    don't interact with AP, but turning one in is also the main source of
+    follower loyalty XP, so the default trims rather than wipes.
 
-    Followers walk over and offer one of the game's ~87 built-in quests: cook three great
-    meals, dress someone in a fancy suit, murder a specific follower at night. Most is busywork
-    that pulls against what the multiworld wants from you. But handing quests in is also the
-    main source of follower loyalty XP, so cutting all of them slows leveling down.
-    This system is VERY beta... so use as you wish for now. 
-    
-    unchanged: every quest stays in rotation.
-
-    thin_trickle: keep the ritual quests, the crusade collection quests and the follower story
-      chains (Sozo, the lovers, the rivalries); drop the rest. Followers still level up.
-
-    story_only: story chains only. Followers still wander over, and say "oh, never mind" when
-      they have nothing to give.
-
-    none: no follower quests at all. The quietest option, and the slowest for leveling.
-    """
+    unchanged:    vanilla, every quest offered
+    thin_trickle: keep rituals, crusade collections and the follower story chains, drop the rest
+    story_only:   story chains and nothing else
+    none:         no follower quests at all"""
     display_name = "Vanilla Follower Quests"
     option_unchanged = 0
     option_thin_trickle = 1
@@ -103,23 +64,13 @@ class VanillaFollowerQuests(Choice):
 
 
 class RegionAccessOrder(Choice):
-    """Which region is free at the start, and with progressive region items, the order the rest
-    open in. With named region items only the free region comes from this: the others open
-    whenever their own items turn up.
-
-    vanilla_order: Darkwood is free. With progressive items the rest open in the game's order
-      (Anura, Anchordeep, Silk Cradle).
-
-    randomized: any region can be the free one. With progressive items the rest open in a random
-      per-seed order.
-
-    randomized_safe_start: as randomized, but never Silk Cradle first. Getting through it
-      costs you a Follower, which is brutal as a seed's opening move, before you have a flock
-      to spare.
-
-    all_unlocked: every region open from the start, with no Bishop's Domain items
-      in the pool. Region access is the main thing shaping a seed, so without it everything is
-      reachable from the start. Honestly dont know why I left this in, will likely remove later."""
+    """Which region is free at the start. With progressive region items it also sets the order
+    the rest open in. With named items they open whenever their items turn up.
+    vanilla_order:         Darkwood is free (progressive: then Anura, Anchordeep, Silk Cradle)
+    randomized:            any region can be the free one (progressive: random order after it)
+    randomized_safe_start: Same as randomized, but never Silk Cradle first
+                           (costs you your Followers, which is rough early)
+    all_unlocked:          no gating at all, so every region is open from the start"""
     display_name = "Region Access Order"
     option_vanilla_order = 0
     option_randomized = 1
@@ -129,15 +80,9 @@ class RegionAccessOrder(Choice):
 
 
 class RegionAccessItems(Choice):
-    """How the locked regions open.
-
-    named: one item per region, such as "Bishop's Domain - Anchordeep". Regions open in whatever
-      order their items turn up, so any of them can come early.
-
-    progressive: one item, "Progressive Bishop's Domain", that opens the next region in the
-      seed's order each time you get one.
-
-    Does nothing with region_access_order: all_unlocked."""
+    """named:       one item per locked region ("Bishop's Domain - Anchordeep")
+    progressive: one "Progressive Bishop's Domain" item that opens the next region in order
+    Ignored with all_unlocked, which has no region items."""
     display_name = "Region Access Items"
     option_named = 0
     option_progressive = 1
@@ -147,41 +92,35 @@ class RegionAccessItems(Choice):
 class IncludeWoolhaven(Toggle):
     """Include content from the paid Woolhaven DLC.
 
-    Enable this ONLY if you own Woolhaven. The mod can't grant content you don't own, so a seed
-    made with this on and played without the DLC is unbeatable. Adds 6 sermon upgrades, 19
-    tarot cards and Battler's Bludgeon, the Flail. Fleeces and doctrines are not randomized."""
+    Only enable this if you actually own Woolhaven. The client cannot grant DLC content you
+    don't have, and a seed generated with this on and played without the DLC is unbeatable."""
     display_name = "Include Woolhaven DLC"
     default = False
 
 
 class RandomizeSermonUpgrades(Toggle):
-    """Randomize the Temple sermon upgrades
+    """Randomize the Temple sermon upgrades. When on, filling the sermon bar sends a check
+    instead of opening the upgrade-choice screen, and the upgrades arrive as Archipelago
+    items. 32 checks, or 38 with Woolhaven.
 
-    When enabled, filling the sermon bar sends a check instead of opening the upgrade-choice
-    screen, and the upgrades themselves arrive as Archipelago items. 32 upgrades, or 38 with
-    Include Woolhaven DLC."""
+    Might of the Devout, Hearts of the Faithful and Fervour of the Righteous are progressive
+    (the Nth copy grants the Nth tier). Everything else, meaning the weapon affixes, curse
+    packs, Heavy Attack masteries and relic unlocks is its own named item."""
     display_name = "Randomize Sermon Upgrades"
     default = True
 
 
 class FollowerMilestoneChecks(Toggle):
-    """Send a check for each of your first 20 recruited Followers.
-
-    Counted as Followers ever recruited, not current flock size, so losing Followers can't
-    make a milestone you already passed unreachable."""
+    """Send a check for each of your first 20 recruited Followers. Counted as ever-recruited, so
+    losing Followers can't make a passed milestone unreachable."""
     display_name = "Follower Milestone Checks"
     default = True
 
 
 class SermonXpCap(Range):
-    """The most sermon XP one Temple upgrade is allowed to need.
-
-    The default is tuned for a seed of roughly six-eight~ish hours
-    Each follower gives 1 xp per level in each sermon. 20 xp means 10 lvl 2 followers or 
-    5 level 4 followers would fill the whole bar. 
-    
-    Raise this for a longer game, lower for shorter, or set it to 0 to stay default. 
-    """
+    """The most one Temple sermon can cost.
+    The default is tuned for a seed of roughly six-ish hours, which puts the sermon block at about
+    35 sermons. Raise it for a longer game, or set 0 to leave the game's own curve alone."""
     display_name = "Sermon XP Cap"
     range_start = 0
     range_end = 100
@@ -195,44 +134,33 @@ FAST_BUILD_MINUTES = 30
 
 
 class FastBuild(Toggle):
-    """Cap how long it takes to build anything.
-
-    This sets all buildings to take max 6 hammer swings to complete, which is the same as a Bed or a Farm Plot.
-
-    Quality of life only. It changes no checks and no logic, it just speeds up building."""
+    """Makes building in the base faster if you want. Less time wasted waiting."""
     display_name = "Fast Build"
     default = True
 
 
 class BuildingChecks(Toggle):
-    """Send a check the first time you construct each of 25 curated buildings.
+    """Send a check the first time you construct each of 25 curated buildings: Temple, Sleeping
+    Bags, Missionary, Tabernacle, Offering Statue, Confession Booth, Kitchen and so on. Not
+    the ~200 decorations, and not upgrade tiers (except Shelter).
 
-    Temple, Sleeping Bags, Missionary, Tabernacle, Offering Statue, Confession Booth, Kitchen
-    and so on. No decorations. Upgrade tiers are excluded except Shelter.
+    First construction of each building only.
+    Connecting on a save that already has buildings standing sends the whole backlog at once.
 
-    Only the first build of each counts, so demolishing
-    and rebuilding won't count twice. Connecting on a save that already has buildings standing
-    sends the whole backlog at once."""
+    Nothing behind PleasureSystem / TailorSystem / DiscipleSystem is on the list yet."""
     display_name = "Building Checks"
     default = True
 
 
 class BroomChecks(Toggle):
-    """Send a check for each of the 9 broom levels.
-
-    Sweeping raises your chore level, which makes cleaning faster. The nine levels cost 3, 5, 10,
-    20, 30, 50, 75, 100 and 150 chore XP, so they trickle in across a run."""
+    """Send a check for each of the 9 broom levels."""
     display_name = "Broom Checks"
     default = True
 
 
 class TrapPercentage(Range):
-    """What percentage of the filler items in your seed are traps instead.
-
-    Only one trap exists so far: Dissent Trap, which drains 5 cult faith.
-
-    0 disables traps entirely. Traps replace filler only and they never take the place of a
-    real item, so raising this can't make a seed harder to complete, only more annoying."""
+    """What percentage of the filler items in your seed are traps instead (0-50). Traps replace
+    filler only, never a real item."""
     display_name = "Trap Percentage"
     range_start = 0
     range_end = 50
@@ -240,10 +168,7 @@ class TrapPercentage(Range):
 
 
 class TarotShopChecks(Toggle):
-    """Send a check for each Tarot Card bought from a hub shop.
-
-    Every hub (Pilgrim's Passage, Spore Grotto, Smuggler's Sanctuary, Midas's Cave) sells a
-    fixed set of cards, four per hub and 16 in total."""
+    """Send a check for each Tarot Card bought from a hub shop (16 slots across the four hubs)."""
     display_name = "Tarot Shop Checks"
     default = True
 
@@ -255,22 +180,18 @@ class SnailShrineChecks(Toggle):
 
 
 class RandomizeTarotCards(Toggle):
-    """Randomize the Tarot Card collection.
-
-    The cards this seed manages are taken out of your collection on connect and arrive back as
-    Archipelago items. Unlocking one in game, a crusade find or a challenge reward, sends a
-    check. Shop cards are checked at the shop slot instead, and the 15 the game starts you with
-    are left alone. 28 cards, or 47 with Include Woolhaven DLC.
-    Turning Tarot Shop Checks off drops those to 12 and 31, since the shop cards go back to the
-    game."""
+    """Randomize the Tarot Card collection. The cards this seed manages are taken out of your
+    collection on connect and come back as Archipelago items. Shop cards are checked at the
+    shop slot, and the 15 the game starts you with are left alone. Adds no logical length,
+    since no card is ever required."""
     display_name = "Randomize Tarot Cards"
     default = True
 
 
 class StartingTarotCards(Range):
-    """How many extra Tarot Cards to start with, on top of the 15 the game gives you.
-
-    These have neither a check nor an item, so each one you add removes one of each."""
+    """How many extra Tarot Cards to start with, on top of the 15 the game normally gives you.
+    These have neither a check nor an item, so each one removes one of each. Has no effect
+    with the vanilla_defaults pool below, since those 15 are never randomized."""
     display_name = "Starting Tarot Cards"
     range_start = 0
     range_end = 20
@@ -279,12 +200,8 @@ class StartingTarotCards(Range):
 
 class StartingTarotPool(Choice):
     """Which cards the starting ones are drawn from.
-
-    vanilla_defaults: the 15 the game normally starts you with. You keep those anyway, so this
-      is the "no extra cards" setting and Starting Tarot Cards has no effect alongside it.
-
-    any: any randomizable card, Woolhaven ones included if that option is on. More variance.
-      It can hand you something excellent on day one, or three cards you can't use yet."""
+    vanilla_defaults: the 15 the game normally starts you with
+    any:              any randomizable card, Woolhaven ones included if the DLC is on"""
     display_name = "Starting Tarot Pool"
     option_vanilla_defaults = 0
     option_any = 1
@@ -293,39 +210,20 @@ class StartingTarotPool(Choice):
 
 class AllowAchievements(Toggle):
     """Allow Steam achievements while playing this seed.
-
-    Off by default. Archipelago hands you content you did not earn and the achievements
-    that content triggers are not really yours.
-
-    Off holds back ALL achievements, and keeps holding them on this save while you're not
-    connected.
-
-    Nothing is ever taken away. Steam keeps whatever it already has, so this only stops new ones.
-
-    On follows the game's default behavior."""
+    Off by default: Archipelago hands you content you did not earn. Off holds back every
+    achievement, not only the ones Archipelago caused, and keeps holding them on this save
+    while you're not connected. Nothing already earned is taken away."""
     display_name = "Allow Achievements"
     default = False
 
 
 class Decorations(Choice):
-    """What Archipelago does with the base's decorations.
-
-    unchanged: decorations unlock the way the game unlocks them. Two Divine Inspiration techs
-      gate fifteen of them, and those two are randomized along with the tree if the tree is
-      randomized. The rest come from the Mystic Shop, the ghost vendor and the shopkeeper's
-      stock, which this option leaves alone.
-
-    unlock_all: every decoration the game researches or the shopkeeper sells is available from
-      the start, with no check and no item. The two techs leave the item pool, so you never
-      receive an unlock you already hold. Left as the game has them: DLC sets, boss trophies,
-      Mystic Shop stock, quest rewards, seasonal event sets and crossover sets.
-
-    checks: each region's decoration set becomes numbered checks. "Anura - Decoration 3" is your
-      third decoration from Anura's set, in any order. They drop from that region's chests and
-      shops. Adds event, crossover and Twitch decorations to the item pool.
-
-    checks_plus_free: the same checks, and everything unlock_all would give that isn't a check
-      or an item is unlocked at connect."""
+    """What happens to the base's decorations.
+    unchanged:  vanilla DI techs and shops
+    unlock_all: everything researched or sold by the shopkeeper is available from the start,
+                with no check and no item. DLC, event, trophy and Mystic Shop sets stay as they are
+    checks:     each region's decorations are numbered checks (ex: "Anura - Decoration 3")
+    checks_plus_free: the checks, plus everything unlock_all gives that isn't a check"""
     display_name = "Decorations"
     option_unchanged = 0
     option_unlock_all = 1
@@ -335,22 +233,12 @@ class Decorations(Choice):
 
 
 class FollowerForms(Choice):
-    """What Archipelago does with follower forms, the animal appearances your followers can take.
-
-    unchanged: forms unlock the way the game unlocks them, as a random one you do not have yet
-      out of dungeon chests, the coin gamble, crusade rewards and a few fixed quests.
-
-    unlock_all: every form the base game can give you is unlocked at connect, plus Woolhaven's
-      forms if you own Woolhaven. Purely cosmetic, so this changes no logic and adds no items.
-      The paid cosmetic packs and the pre-order form are left alone: the game grants those
-      itself when it sees the purchase, so this can never hand you content you have not bought.
-
-    checks: each region's forms become numbered checks. "Darkwood - Follower Form 3" is your
-      third Darkwood form, in any order. They come from that region's chests, rewards and
-      followers. Adds event, crossover and Twitch forms to the item pool.
-
-    checks_plus_free: the same checks, and everything unlock_all would give that isn't a check
-      or an item is unlocked at connect."""
+    """What happens to follower forms
+    unchanged:  vanilla chests, rewards and quests
+    unlock_all: every base-game form unlocks for free, plus Woolhaven's if you own it.
+                Paid packs are never given out.
+    checks:     each region's forms are numbered checks (ex: "Darkwood - Follower Form 3")
+    checks_plus_free: the checks, plus everything unlock_all gives that isn't a check"""
     display_name = "Follower Forms"
     option_unchanged = 0
     option_unlock_all = 1
@@ -360,17 +248,22 @@ class FollowerForms(Choice):
 
 
 class RandomizeWeapons(Toggle):
-    """Randomize which weapon families you can find.
+    """Randomize which weapon families you can find. Vanilla drip-feeds the Crusader's Blade,
+    Apostate's Cleaver, Traitor's Razor, Warmaker's Hammer, Tempest's Gauntlets and Mayhem's
+    Cannon. The first floor of a run hands you one you don't own, with the later families
+    also gated on Bishops you have beaten. With this on, Archipelago
+    sets the schedule: podiums, chests and choice rooms only offer families the multiworld has
+    granted, and equipping one for the first time sends a check.
 
-    With this on, podiums, chests and choice rooms only offer
-    families the multiworld has granted you, and equipping one for the first time sends a check.
-    6 weapons, or 7 with Include Woolhaven DLC (Battler's Bludgeon, the Flail)."""
+    Your weapons are never taken away, and WeaponPool/CursePool are never written to. Other
+    systems do write to the save, so use a dedicated Archipelago save anyway. This only changes
+    what gets offered."""
     display_name = "Randomize Weapons"
     default = True
 
 
 class StartingWeapons(Range):
-    """How many weapon families you begin the seed with."""
+    """How many weapon families you begin with (1-7)."""
     display_name = "Starting Weapons"
     range_start = 1
     range_end = 7
@@ -378,20 +271,13 @@ class StartingWeapons(Range):
 
 
 class LegendaryWeapons(Choice):
-    """Let Legendary weapons turn up on ordinary weapon podiums.
+    """Lets Legendary weapons turn up on ordinary weapon podiums in place of a normal weapon.
+     off / rare (~1 offer in 10) / common (~1 in 4) / always
 
-    Requires the Woolhaven DLC, so it is forced off without Include Woolhaven DLC.
+    WOOLHAVEN ONLY. Forced off without include_woolhaven, since Legendaries are DLC content.
 
-    One side effect: picking one up adds it to your weapon pool permanently, because the game
-    records whatever you collect. Collecting all seven this way pops the all-Legendary
-    achievement without doing the questlines, and it stays in your save after you stop using
-    the mod.
-
-    off: vanilla. Legendaries only from the Blacksmith.
-    rare: roughly 1 weapon offer in 10.
-    common: roughly 1 in 4.
-    always: every weapon offered is the Legendary of its family. A power fantasy, not a
-      balanced seed."""
+    Picking one up adds it to your weapon pool for good, because the game records whatever you
+    collect. Collecting all seven this way pops the all-Legendary achievement."""
     display_name = "Legendary Weapons"
     option_off = 0
     option_rare = 1
@@ -401,19 +287,15 @@ class LegendaryWeapons(Choice):
 
 
 class RandomizeCurses(Toggle):
-    """Randomize which curse families you can find.
-
-    The curse-side counterpart to Randomize Weapons, covering Flaming Shot, Touch of Turua,
-    Divine Blast, Ichor Thrown and Death's Sweep.
-
-    Teleport curses aren't here. They come from the Woolhaven sermon upgrade Teleporting
-    Curses."""
+    """The curse-side counterpart, covering Flaming Shot, Touch of Turua, Divine Blast, Ichor
+    Thrown and Death's Sweep. Teleport curses aren't randomized here since they come from
+    the Woolhaven sermon upgrade."""
     display_name = "Randomize Curses"
     default = True
 
 
 class StartingCurses(Range):
-    """How many curse families you begin the seed with."""
+    """How many curse families you begin with (1-5)."""
     display_name = "Starting Curses"
     range_start = 1
     range_end = 5
@@ -421,35 +303,22 @@ class StartingCurses(Range):
 
 
 class DivineInspirationMode(Choice):
-    """How Archipelago interacts with the Divine Inspiration tree, the buildings-and-rituals
-    tree you open at the Shrine rather than the Temple sermon tree.
+    """Gather Devotion at the Shrine for 69 checks, 1 per tech.
+    Checks send when the meter fills, so the Nth point you earn is the
+    Nth check.
 
-    69 upgrades and 69 checks. The check fires when you fill the Devotion meter, not when you
-    spend the point. Same shape as the sermon bar.
-
-    See Divine Inspiration Devotion Cap: without it, all 69 points cost ~24,000 Devotion and
-    most of this block is out of reach in a normal seed.
-
-    off: no interaction at all. The tree behaves exactly as vanilla.
-
-    checks_only: filling the meter sends a check and you keep the point, as in vanilla. 69
-      checks, no items.
-
-    checks_and_points: filling the meter sends a check and the point is taken. Points come back
-      from Archipelago instead, and you spend them on whatever you like. Same totals as vanilla,
-      just on the multiworld's schedule.
-
-    checks_and_techs: filling the meter sends a check and the point is taken from you.
-      Archipelago grants the upgrades directly, so the tree unlocks itself in whatever order
-      they arrive. The Temple, a bed, a farm plot, the Body Pit and farming are free from the
-      start, since a cult can't run without them.
-
-    curated_checks: Same as checks_and_techs, but related upgrades arrive together instead of one
-      at a time, so the 69 become 38 items. "Resource Production" hands you the Lumberyard, the
-      Mine and both of their upgrades in one go, and "Missionary Network" is one item rather
-      than three. Fewer unlocks, each set is useful.
-
-    Any combination with Divine Inspiration Shuffle is a legal seed."""
+    off               : no interaction at all.
+    checks_only       : filling the meter sends a check and you keep the point, as in vanilla.
+    checks_and_points : filling the meter sends a check and the point is taken. Points come
+                        back from Archipelago instead, to spend on whatever you like. 69 out,
+                        69 back.
+    checks_and_techs  : the point is taken and never returns. Archipelago grants the upgrades
+                        directly.
+    curated_checks    : as checks_and_techs, but the 69 upgrades are regrouped into 38 items: a
+                        building and all its tiers arrive together, so "Missionary Network" is one
+                        item rather than three. Five tier-1 upgrades (Temple, Farm Plot, Sleeping
+                        Bags, Body Pit, Farming Bundle) are free from the start, since without
+                        them the cult can't function at all."""
     display_name = "Divine Inspiration Mode"
     option_off = 0
     option_checks_only = 1
@@ -460,14 +329,11 @@ class DivineInspirationMode(Choice):
 
 
 class DivineInspirationDevotionCap(Range):
-    """The most Devotion a single ability point is allowed to cost.
+    """Most Devotion a single ability point may cost.
 
-    Vanilla's curve runs 1, 13, 29, 45 ... up to 465 and stays there, so all 69 points cost
-    about 24,000 Devotion. Every check in this block is a filled meter, so without a cap this will take a long time.
-
-    The default is tuned for a seed of roughly six-eight~ish hours, bringing all 69 points down to about
-    4,600 Devotion. Raise it for a longer game: 100 is about 6,500, 150 about 9,400, and 200
-    about 12,300. Set 0 to leave the game's own curve alone."""
+    Vanilla's curve scales up over time 1, 13, 29 etc. and caps in the 400s.
+    The default here is tuned for a seed of roughly six-ish hours. Raise it for a
+    longer game, or set 0 to leave the game's own curve alone."""
 
     display_name = "Divine Inspiration Devotion Cap"
     range_start = 0
@@ -476,14 +342,8 @@ class DivineInspirationDevotionCap(Range):
 
 
 class DivineInspirationChecks(Range):
-    """How many Divine Inspiration checks the game has, in curated_checks mode.
-    Only used when Divine Inspiration Mode is curated_checks.
-
-    You can just pick how many checks you want. The default game has 69 but the mod default is 30 for a nice round number.
-    Set it to 20, 40, 15, whatever you want for however long of a run you want.
-
-    Setting this very low while also turning most other check blocks off can leave more items
-    than locations, which fails generation."""
+    """For the curated_checks mode, how many Divine Inspiration checks we add (5-69).
+    Every other mode always uses all 69."""
     display_name = "Divine Inspiration Checks"
     range_start = 5
     range_end = DIVINE_INSPIRATION_COUNT
@@ -491,27 +351,23 @@ class DivineInspirationChecks(Range):
 
 
 class DivineInspirationShuffle(Choice):
-    """Rearranges which tier each Divine Inspiration upgrade sits in.
+    """Rearranges which tier each upgrade sits in. A layout change only: it doesn't change what
+    Archipelago places or requires. It does nothing with checks_and_techs or curated_checks,
+    which hand out upgrades directly.
 
-    A layout change only. It moves upgrades between rows without changing what Archipelago
-    checks or grants. It does nothing with checks_and_techs or curated_checks, since those grant
-    upgrades directly and ignore the tree's layout.
+    default             : the game's own layout
+    random_except_first : tier 1 frozen (Temple, Farm Plot, Sleeping Bags, Body Pit, Farming
+                          Bundle, Tailor), tiers 2-5 rearranged. Unchanged opening.
+    true_random         : every tier rearranged, tier 1 included
 
-    default: the game's own layout.
-
-    random_except_first: tier 1 stays as it is and the other four are reshuffled. The safer
-      choice, since your opening is unchanged.
-
-    true_random: tier 1 is shuffled too, so your opening changes from seed to seed.
-
-    Either way, a few things never move or always stay safe:
-    - The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay put, since
-      each one has to be bought to open the next tier.
+    Some things never move/always stay safe:
+    - The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay in their own
+      tier, since each must be bought to open the next one.
     - Slots that stay hidden until Tailor, sin or Disciples unlock keep their own upgrades, so
       nothing you need can get hidden there.
     - Sleeping Bags, Body Pit, Farm Plot, the Farmer Station, Lumberyard and Stone Mine always
       land in tier 1 or 2.
-    - Upgrade families stay in order: a II or III never sits in an earlier tier than its I."""
+    - Families stay in order: a II or III never sits in an earlier tier than its I."""
     display_name = "Divine Inspiration Shuffle"
     option_default = 0
     option_random_except_first = 1
@@ -520,22 +376,12 @@ class DivineInspirationShuffle(Choice):
 
 
 class DeathLink(Choice):
-    """Share deaths with the rest of the multiworld.
+    """Standard Death Link with everyone else in the multiworld who has it on.
+    off:     no deaths sent or received
+    classic: a received death kills you wherever you are
 
-    Dying sends a death to everyone else who has this on, and their deaths come to you. Filling
-    the Devotion meter, selling out a shop and the rest are untouched: this only reacts to dying.
-
-    A co-op knockdown with a partner still standing is not a death and is not sent. Neither is a
-    resurrection from The Deal, a Pyre or a Monolith, since you did not stay dead.
-
-    off: no deaths are sent or received.
-
-    classic: a received death kills you wherever you are. See Death Link Cooldown and Death Link
-      Faith Loss for the two settings that soften it.
-
-    **Permadeath saves are never killed.** The game deletes a permadeath save on death, and no
-    one else's mistake should cost you a save file, so a received death is refused and logged.
-    You still send yours."""
+    Permadeath saves are never killed. The game deletes a permadeath save on death, so a
+    received death is refused and logged. You still send yours."""
     display_name = "Death Link"
     option_off = 0
     option_classic = 1
@@ -547,13 +393,7 @@ class DeathLink(Choice):
 
 
 class DeathLinkCooldown(Range):
-    """Seconds to ignore further deaths after one lands, in classic mode.
-
-    Without this, a party wipe in a busy multiworld delivers several deaths within a second and
-    you spend the next minute on the death screen. 0 turns the cooldown off and accepts every
-    death as it arrives.
-
-    Ignored when Death Link is off."""
+    """How many seconds to ignore received deaths after one arrives (0-300)."""
     display_name = "Death Link Cooldown"
     range_start = 0
     range_end = 300
@@ -561,15 +401,7 @@ class DeathLinkCooldown(Range):
 
 
 class DeathLinkFaithLoss(Range):
-    """How much cult Faith a received death costs you, in classic mode.
-
-    The game's own penalty for dying in a dungeon is 10, so the default is exactly what a real
-    death costs. Faith runs 0 to 85 and starts at 55; below about 21 the cult starts producing
-    dissenters, so a high value here bites.
-
-    0 means a received death costs you the run and nothing else.
-
-    Ignored when Death Link is off."""
+    """Cult Faith a death costs you (0-30). 10 is the default death cost."""
     display_name = "Death Link Faith Loss"
     range_start = 0
     range_end = 30
@@ -577,14 +409,8 @@ class DeathLinkFaithLoss(Range):
 
 
 class DeathLinkAmnesty(Range):
-    """How many of your own deaths are forgiven before one is sent to the multiworld.
-
-    0 sends every death. At 2, your first two deaths stay with you and the third is sent, then
-    the count starts over. The count is kept on the server, so it carries over between sessions.
-
-    Only affects deaths you send. Deaths from other players always arrive.
-
-    Ignored when Death Link is off."""
+    """How many of your own deaths are forgiven before one is sent (0-10). 0 sends every death.
+    At 2, your third death is sent, then the count starts over. Deaths from other players always arrive."""
     display_name = "Death Link Amnesty"
     range_start = 0
     range_end = 10
@@ -597,7 +423,6 @@ class CultOfTheLambOptions(PerGameCommonOptions):
     required_count: RequiredCount
     narinder_ritual_followers: NarinderRitualFollowers
     archipelago_objective_guide: ArchipelagoObjectiveGuide
-    objective_guide_pinning: ObjectiveGuidePinning
     vanilla_follower_quests: VanillaFollowerQuests
     region_access_order: RegionAccessOrder
     region_access_items: RegionAccessItems

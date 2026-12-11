@@ -34,7 +34,7 @@ from .locations import (
 from .options import (
     CultOfTheLambOptions, Decorations, DivineInspirationChecks, DivineInspirationMode,
     FAST_BUILD_MINUTES, FollowerForms,
-    LegendaryWeapons, ObjectiveGuidePinning, RegionAccessItems, RegionAccessOrder, StartingCurses,
+    LegendaryWeapons, RegionAccessItems, RegionAccessOrder, StartingCurses,
     StartingTarotPool, StartingWeapons,
 )
 from .regions import REGION_NAMES, SACRIFICE_GATED_REGION, create_regions
@@ -62,7 +62,6 @@ class CultOfTheLambWeb(WebWorld):
             "region_access_order": "vanilla_order",
             # Opens the regions in the game's own order
             "region_access_items": "progressive",
-            "objective_guide_pinning": "everything",
             "divine_inspiration_mode": "checks_and_points",
             "divine_inspiration_devotion_cap": 70,
             "sermon_xp_cap": 20,
@@ -318,12 +317,6 @@ class CultOfTheLambWorld(World):
                 "the base"
             )
 
-        if not opts.archipelago_objective_guide and opts.objective_guide_pinning != ObjectiveGuidePinning.default:
-            ignored.append(
-                "objective_guide_pinning is set, but archipelago_objective_guide is off, so "
-                "there is no checklist to pin"
-            )
-
         for message in ignored:
             logging.warning("Cult of the Lamb (%s): %s.", self.player_name, message)
 
@@ -398,7 +391,7 @@ class CultOfTheLambWorld(World):
             return list(REGION_NAMES)
 
         if order == RegionAccessOrder.option_randomized_safe_start:
-            # Reshuffles until Silk Cradle, whose door costs a Follower sacrifice, isn't first.
+            # Reshuffles until Silk Cradle isn't first. Its early runs cost you Followers.
             # Keeps every other order equally likely.
             while True:
                 shuffled = self.random.sample(REGION_NAMES, len(REGION_NAMES))
@@ -680,7 +673,6 @@ class CultOfTheLambWorld(World):
             # A checklist in the game's quest log. No location, item or rule.
             # The client reads each line's progress from the other keys here.
             "objectiveGuide": bool(self.options.archipelago_objective_guide.value),
-            "objectiveGuidePinning": self.options.objective_guide_pinning.value,
             # How much of the game's follower-quest table stays in rotation
             "vanillaFollowerQuests": self.options.vanilla_follower_quests.value,
 

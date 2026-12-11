@@ -18,7 +18,6 @@ class GuideTestBase(WorldTestBase):
         data = self.world.fill_slot_data()
         return (
             data["objectiveGuide"],
-            data["objectiveGuidePinning"],
             data["vanillaFollowerQuests"],
         )
 
@@ -31,8 +30,8 @@ class TestDefaults(GuideTestBase):
     options = {}
 
     def test_defaults(self):
-        # Guide on, win condition pinned only, vanilla quests trimmed to a thin trickle.
-        self.assertEqual(self.guide(), (True, 1, 1))
+        # Guide on, vanilla quests trimmed to a thin trickle.
+        self.assertEqual(self.guide(), (True, 1))
 
 
 class TestIndependentAxes(GuideTestBase):
@@ -43,7 +42,7 @@ class TestIndependentAxes(GuideTestBase):
     }
 
     def test_trim_survives_guide_off(self):
-        self.assertEqual(self.guide(), (False, 1, 3))
+        self.assertEqual(self.guide(), (False, 3))
 
 
 class TestGuideWithVanillaQuestsIntact(GuideTestBase):
@@ -54,16 +53,16 @@ class TestGuideWithVanillaQuestsIntact(GuideTestBase):
     }
 
     def test_both_sent(self):
-        guide, _, trim = self.guide()
+        guide, trim = self.guide()
         self.assertTrue(guide)
         self.assertEqual(trim, 0)
 
 
-class TestPinningPassesThrough(GuideTestBase):
-    options = {"objective_guide_pinning": "everything"}
+class TestPinningRemoved(GuideTestBase):
+    """objective_guide_pinning is gone. Pinning is the player's call in the quest log."""
 
-    def test_value(self):
-        self.assertEqual(self.guide()[1], 2)
+    def test_not_in_slot_data(self):
+        self.assertNotIn("objectiveGuidePinning", self.world.fill_slot_data())
 
 
 class TestGuideCreatesNothing(unittest.TestCase):

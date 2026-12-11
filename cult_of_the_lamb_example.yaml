@@ -19,16 +19,16 @@ Cult of the Lamb:
   #            (each Witness only becomes fightable after its region's Bishop is beaten)
   # narinder:  beat the game. Always needs every region, and ignores required_count
   # early_narinder: defeat required_count Bishops and the Gateway opens as if all four
-  #            were dead, then beat Narinder to win. The Bishops you skip stay fightable
+  #            were dead, then beat Narinder to win.
   goal: bishops
 
   # How many of the goal's four encounters are required to win (1-4). Lowering this does not
   # change the location or item counts, only how early the completion condition trips. On
-  # early_narinder it is how many Bishops are required before Narinder.
+  # early_narinder it is how many Bishops are required before you can fight Narinder.
   required_count: 4
 
   # How many Followers the portal before Narinder needs to open (0-20).
-  # The vanilla game requires 20 Followers.
+  # Vanilla default is 20 Followers.
   narinder_ritual_followers: 10
 
   # ---------------------------------------------------------------------------
@@ -37,26 +37,17 @@ Cult of the Lamb:
 
   # Adds an Archipelago checklist to the pause menu's Quests tab: the win condition, region
   # access, and one live-progress line per active check block. Pure guidance: it creates no
-  # locations and no items, so turning it off changes nothing about the seed.
+  # locations and no items.
   archipelago_objective_guide: true
 
-  # How much of that checklist is pinned to the on-screen tracker. The tracker only holds
-  # three quest groups at once, so pinning everything costs you sight of whatever else you're
-  # tracking. The full list is always in the pause menu regardless.
-  #
-  # off:        pause menu only
-  # goal_only:  the win condition and region access (one or two lines)
-  # everything: pin the checklist too, spending two of your three tracker slots
-  objective_guide_pinning: goal_only
-
   # How much of the game's own ~87 follower quests stays in rotation. Most are busywork that
-  # pulls against what the multiworld wants, but turning one in is also the main source of
+  # don't interact with AP, but turning one in is also the main source of
   # follower loyalty XP, so the default trims rather than wipes.
   #
   # unchanged:    vanilla, every quest offered
-  # thin_trickle: keep rituals, crusade collections and the follower story chains; drop the rest
+  # thin_trickle: keep rituals, crusade collections and the follower story chains, drop the rest
   # story_only:   story chains and nothing else
-  # none:         no follower quests at all (harshest on follower leveling)
+  # none:         no follower quests at all
   vanilla_follower_quests: thin_trickle
 
   # ---------------------------------------------------------------------------
@@ -67,8 +58,8 @@ Cult of the Lamb:
   # the rest open in. With named items they open whenever their items turn up.
   # vanilla_order:         Darkwood is free (progressive: then Anura, Anchordeep, Silk Cradle)
   # randomized:            any region can be the free one (progressive: random order after it)
-  # randomized_safe_start: Same as randomized, but never Silk Cradle first (getting through it
-  #                        costs you a Follower, brutal as an opening move)
+  # randomized_safe_start: Same as randomized, but never Silk Cradle first
+  #                        (costs you your Followers, which is rough early)
   # all_unlocked:          no gating at all, so every region is open from the start
   region_access_order: randomized_safe_start
 
@@ -104,14 +95,7 @@ Cult of the Lamb:
   # Include content from the paid Woolhaven DLC.
   #
   # Only enable this if you actually own Woolhaven. The client cannot grant DLC content you
-  # don't have, so a seed generated with this on and played without the DLC is unbeatable.
-  #
-  # On:  38 sermon checks, Might of the Devout runs to VII, Battler's Bludgeon is a 7th weapon,
-  #      19 extra tarot cards, and legendary_weapons below is allowed to do anything. Woolhaven
-  #      only opens once all four Bishops are dead, so the 19 cards are dropped on a goal that
-  #      doesn't need all four. The sermons and the weapon stay, since you earn those at home.
-  # Off: 32 sermon checks, Might of the Devout stops at VI, 6 weapon families, and
-  #      legendary_weapons is forced off regardless of what you set it to.
+  # don't have, and a seed generated with this on and played without the DLC is unbeatable.
   include_woolhaven: false
 
   # ---------------------------------------------------------------------------
@@ -130,78 +114,54 @@ Cult of the Lamb:
   # what gets offered.
   randomize_weapons: true
 
-  # How many weapon families you begin with (1-7). These get neither a check nor an item, so
-  # each one removes one of each. 1 is the floor: with nothing granted, every weapon podium in
-  # the game would have nothing to put on it.
+  # How many weapon families you begin with (1-7).
   starting_weapons: 1
 
   # The curse-side counterpart, covering Flaming Shot, Touch of Turua, Divine Blast, Ichor
-  # Thrown and Death's Sweep. Fully independent of randomize_weapons: either, both or
-  # neither. Teleport curses aren't here; they come from the Woolhaven sermon upgrade
-  # Teleporting Curses instead of crusade drops.
+  # Thrown and Death's Sweep. Teleport curses aren't randomized here since they come from
+  # the Woolhaven sermon upgrade.
   randomize_curses: true
 
-  # How many curse families you begin with (1-5). Same rules as starting_weapons.
+  # How many curse families you begin with (1-5).
   starting_curses: 1
 
-  # Let Legendary weapons turn up on ordinary weapon podiums, in place of a normal weapon of a
-  # family you already hold. off / rare (~1 offer in 10) / common (~1 in 4) / always.
+  # Lets Legendary weapons turn up on ordinary weapon podiums in place of a normal weapon.
+  #  off / rare (~1 offer in 10) / common (~1 in 4) / always
   #
   # WOOLHAVEN ONLY. Forced off without include_woolhaven, since Legendaries are DLC content.
-  # No check and no item, and the Blacksmith's Broken Hammer questline still unlocks them
-  # normally. Picking one up does add it to your weapon pool for good, because the game
-  # records whatever you collect, so its plinth will display it early.
   legendary_weapons: "off"
 
   # ---------------------------------------------------------------------------
   # Divine Inspiration
   # ---------------------------------------------------------------------------
 
-  # The buildings/rituals tree at the Shrine, not the Temple sermon tree. 69 upgrades, 69
-  # checks. THE CHECK FIRES WHEN YOU FILL THE DEVOTION METER, so the Nth point you earn is the
-  # Nth check, not when you spend it. Earning is the thing you did; spending is a menu click.
+  # Gather Devotion at the Shrine for 69 checks, 1 per tech.
+  # Checks send when the meter fills, so the Nth point you earn is the
+  # Nth check.
   #
   # off               : no interaction at all.
   # checks_only       : filling the meter sends a check and you keep the point, as in vanilla.
   # checks_and_points : filling the meter sends a check and the point is taken. Points come
   #                     back from Archipelago instead, to spend on whatever you like. 69 out,
-  #                     69 back. Same totals as vanilla, just on the multiworld's schedule.
-  # checks_and_techs  : the point is taken and never returns; Archipelago grants the upgrades
+  #                     69 back.
+  # checks_and_techs  : the point is taken and never returns. Archipelago grants the upgrades
   #                     directly.
   # curated_checks    : as checks_and_techs, but the 69 upgrades are regrouped into 38 items: a
   #                     building and all its tiers arrive together, so "Missionary Network" is one
   #                     item rather than three. Five tier-1 upgrades (Temple, Farm Plot, Sleeping
   #                     Bags, Body Pit, Farming Bundle) are free from the start, since without
-  #                     them the cult can't function at all. Shorter, too: see the next option.
-  #
-  #                     Two things stay tiered rather than bundled, because both multiply
-  #                     DEVOTION, which is what fills the meter every check here counts:
-  #                     Progressive Cult (Shrine 50 -> 175 Devotion, 4 -> 10 followers praying)
-  #                     and Progressive Shrine Flame (pray speed, then halved fuel). The
-  #                     deeper checks require Progressive Cult copies, so the thing governing
-  #                     this block's pace can't turn up last. Resource Production and
-  #                     Refining are always early.
+  #                     them the cult can't function at all.
   divine_inspiration_mode: checks_and_techs
 
-  # How many Divine Inspiration checks the block has (5-69). READ ONLY IN curated_checks. Every
-  # other mode always uses all 69.
-  #
-  # 69 was too many: a full evening reached 22 of them at a Devotion cap of 100, and the cap is 70
-  # now, so 30 is about one session.
-  #
-  # The block can be shorter than its own 38 items. Those just turn up elsewhere in the seed.
-  # This world has 79 checks that carry no items of their own (buildings, followers, broom, snail
-  # shrines, bosses) and would otherwise pay out filler, so a short block trades Bundles of Lumber
-  # for real unlocks. Set it low if you'd rather earn the tree by playing than by praying.
+  # For the curated_checks mode, how many Divine Inspiration checks we add (5-69).
+  # Every other mode always uses all 69.
   divine_inspiration_checks: 30
 
   # Most Devotion a single ability point may cost.
   #
-  # Vanilla's curve is 1, 13, 29 ... climbing to 465 and staying there, so all 69 points cost
-  # about 24,000 Devotion. Every check here is a filled meter, so uncapped leaves most of this
-  # block out of reach. The default is tuned for a seed of roughly six hours. Raise it for a
+  # Vanilla's curve scales up over time 1, 13, 29 etc. and caps in the 400s.
+  # The default here is tuned for a seed of roughly six-ish hours. Raise it for a
   # longer game, or set 0 to leave the game's own curve alone.
-  #   cap 200 -> ~12,300   cap 150 -> ~9,400   cap 100 -> ~6,500   cap 70 -> ~4,600
   divine_inspiration_devotion_cap: 70
 
   # Rearranges which tier each upgrade sits in. A layout change only: it doesn't change what
@@ -213,7 +173,7 @@ Cult of the Lamb:
   #                       Bundle, Tailor), tiers 2-5 rearranged. Unchanged opening.
   # true_random         : every tier rearranged, tier 1 included
   #
-  # Some things never move or always stay safe:
+  # Some things never move/always stay safe:
   # - The five central nodes (Temple, Cult II, Refinery, Cult III, Cult IV) stay in their own
   #   tier, since each must be bought to open the next one.
   # - Slots that stay hidden until Tailor, sin or Disciples unlock keep their own upgrades, so
@@ -233,7 +193,7 @@ Cult of the Lamb:
   #
   # Might of the Devout, Hearts of the Faithful and Fervour of the Righteous are progressive
   # (the Nth copy grants the Nth tier). Everything else, meaning the weapon affixes, curse
-  # packs, Heavy Attack masteries and relic unlocks, is its own named item.
+  # packs, Heavy Attack masteries and relic unlocks is its own named item.
   randomize_sermon_upgrades: true
 
   # Randomize the Tarot Card collection. The cards this seed manages are taken out of your
@@ -253,7 +213,6 @@ Cult of the Lamb:
   starting_tarot_pool: vanilla_defaults
 
   # Send a check for each Tarot Card bought from a hub shop (16 slots across the four hubs).
-  # A shop card's check is its slot. It does not also get a "Tarot Card - X" unlock check.
   tarot_shop_checks: true
 
   # Send a check for each of your first 20 recruited Followers. Counted as ever-recruited, so
@@ -264,16 +223,13 @@ Cult of the Lamb:
   # Bags, Missionary, Tabernacle, Offering Statue, Confession Booth, Kitchen and so on. Not
   # the ~200 decorations, and not upgrade tiers (except Shelter).
   #
-  # First construction only, tracked per seed, so demolishing and rebuilding won't pay twice.
+  # First construction of each building only.
   # Connecting on a save that already has buildings standing sends the whole backlog at once.
   #
-  # Nothing behind PleasureSystem / TailorSystem / DiscipleSystem is on the list. Those come
-  # from doctrine branches, so a check on one could be permanently unreachable.
+  # Nothing behind PleasureSystem / TailorSystem / DiscipleSystem is on the list yet.
   building_checks: true
 
-  # Send a check for each of the 9 broom levels. Sweeping raises your chore level; the levels
-  # cost 3, 5, 10, 20, 30, 50, 75, 100 and 150 chore XP, so these trickle in across a run
-  # rather than needing to be ground for.
+  # Send a check for each of the 9 broom levels.
   broom_checks: true
 
   # Send a check for each of the 5 Snail Shrines you make a Shell offering at.
@@ -283,19 +239,12 @@ Cult of the Lamb:
   # Pacing
   # ---------------------------------------------------------------------------
 
-  # The most one Temple upgrade may cost, counted in Follower levels. Everyone attending a
-  # sermon contributes their level, up to 5, so 20 means twenty level 1 Followers, or four
-  # level 5s.
-  #
-  # The default is tuned for a seed of roughly six hours, which puts the sermon block at about
+  # The most one Temple sermon can cost.
+  # The default is tuned for a seed of roughly six-ish hours, which puts the sermon block at about
   # 35 sermons. Raise it for a longer game, or set 0 to leave the game's own curve alone.
-  #   cap 50 -> ~80 sermons   cap 30 -> ~51   cap 20 -> ~35   off -> ~150
   sermon_xp_cap: 20
 
-  # Caps the build progress any structure needs at 30. A hammer swing is worth 5, so that's
-  # six swings, what a Bed or Farm Plot already costs. Most buildings are 10-180, so this
-  # shaves a few seconds off them; the ones it actually changes are the 300-600 tier (Temple
-  # III/IV, the shrine upgrades, the repairables). A ceiling, not a floor.
+  # Makes building in the base faster if you want. Less time wasted waiting.
   fast_build: true
 
   # ---------------------------------------------------------------------------
@@ -303,7 +252,7 @@ Cult of the Lamb:
   # ---------------------------------------------------------------------------
 
   # What percentage of the filler items in your seed are traps instead (0-50). Traps replace
-  # filler only, never a real item, so this can't make a seed harder to complete.
+  # filler only, never a real item.
   trap_percentage: 5
 
   # ---------------------------------------------------------------------------
@@ -323,10 +272,9 @@ Cult of the Lamb:
   # Standard Death Link with everyone else in the multiworld who has it on.
   # off:     no deaths sent or received
   # classic: a received death kills you wherever you are
-  # true and false also work, as classic and off.
   death_link: off
 
-  # How many seconds to temporarily ignore further deaths after one happens (0-300).
+  # How many seconds to ignore received deaths after one arrives (0-300).
   death_link_cooldown: 60
 
   # Cult Faith a death costs you (0-30). 10 is the default death cost.

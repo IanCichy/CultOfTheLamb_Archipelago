@@ -5,17 +5,14 @@
 ### Added
 
 - New goal `early_narinder`: defeat `required_count` of the four Bishops and the Gateway
-  opens, then beat Narinder to win. Other regions still open like normal.
-- `death_link_amnesty`: how many deaths are forgiven before one is sent. At 2, your
-  third death is sent, then the count starts over. Deaths from other players always arrive.
+  opens, then beat Narinder to win.
+- `death_link_amnesty`: forgives x deaths before one is sent. Deaths from other players always arrive.
 - `narinder_ritual_followers`: how many Followers the portal before Narinder needs to open.
-  Defaults to 10. The vanilla game requires 20 Followers.
+  Defaults to 10. (Half of the vanilla game)
 
 ### Changed
 
-- The presets now set their region items, Divine Inspiration mode and cosmetics outright, so
-  they no longer change when a default does. Short Session and First Seed unlock all follower
-  forms and decorations, Long Haul makes them checks, and Chaos does both.
+- Update the presets since I haven't touched them in a while.
 - Updated Divine Inspiration Shuffle notes.
 
 ### Fixed

@@ -469,7 +469,6 @@ public partial class ArchipelagoClient
         {
             QuestGuideService = new QuestGuideService(
                 session,
-                (GuideHudMode)(int)SlotData.GetLong(successResult.SlotData, "objectiveGuidePinning"),
                 goal,
                 requiredCount,
                 regionOrder,
