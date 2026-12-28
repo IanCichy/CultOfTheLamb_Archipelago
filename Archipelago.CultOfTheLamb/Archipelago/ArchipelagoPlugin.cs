@@ -18,7 +18,7 @@ public class ArchipelagoPlugin : BaseUnityPlugin
     public const string PluginName = "Archipelago.CultOfTheLamb";
     // Keep in step with manifest.json, the csproj VersionPrefix, and MOD_VERSION in
     // worlds/cult_of_the_lamb/__init__.py
-    public const string PluginVersion = "0.10.1";
+    public const string PluginVersion = "0.10.2";
 
     internal static ArchipelagoPlugin Instance { get; private set; }
 
@@ -196,21 +196,14 @@ public class ArchipelagoPlugin : BaseUnityPlugin
 
             AP?.EquipmentDisplayService?.Tick();
 
-            // GameManager (:175) re-seeds fifteen cards into an empty collection on Awake.
-            // Managed ones get taken back out.
+            // Finishes a late tarot rebuild and sends tarot checks earned while disconnected
             AP?.TarotService?.Tick();
+            AP?.HubDiscoveryService?.Tick();
 
             AP?.QuestGuideService?.Tick();
 
-            // Hands back anything a session that ended in a crash or alt-F4 never returned.
             if (AP == null || !AP.IsConnected)
             {
-                ManagedCollection<TarotCards.Card>.SettleIfOwed(
-                    TarotCollectionBacking.Key,
-                    new TarotCollectionBacking(),
-                    TarotCollectionBacking.Noun,
-                    TarotCollectionBacking.LegacyKey);
-
                 // Its objectives live in the save file.
                 // A crash would leave Archipelago lines in the quest log.
                 QuestGuideService.SweepLoadedSaveOnce();

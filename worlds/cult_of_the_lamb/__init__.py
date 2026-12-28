@@ -19,6 +19,7 @@ from .items import (
     DI_CURATED_SINGLES, DI_FREE_UPGRADES, DI_INTERNAL_BY_DISPLAY,
     DI_POINT, DI_TIER_THRESHOLDS, DIVINE_INSPIRATION,
     SERMON_ITEM_UPGRADES, TAROT_CARDS, WEAPONS, CultOfTheLambItem, EquipmentData,
+    DEFAULT_TAROT_CARDS, HUB_MAP_LOCATIONS, WOOLHAVEN_TAROT_ITEM_NAMES,
     PROGRESSIVE_REGION_ACCESS, TarotCardData, create_item, domain_item_name, item_table,
     ap_item_name, di_tech_item, poolable_equipment, poolable_tarot_cards, sermon_item_counts,
     sermon_item_name, trap_table,
@@ -27,7 +28,7 @@ from .items import (
 from .locations import (
     BISHOP_DUNGEON_LOCATIONS, DIVINE_INSPIRATION_COUNT, FOLLOWER_MILESTONE_COUNT,
     MINIBOSS_AND_WITNESS_KEYS, SNAIL_SHRINE_COUNT, TAROT_SHOP_CARDS,
-    TAROT_SHOP_HUBS,
+    TAROT_SHOP_HUBS, TAROT_SHOP_INTERNALS,
     location_name_to_id,
     location_table,
 )
@@ -35,7 +36,7 @@ from .options import (
     CultOfTheLambOptions, Decorations, DivineInspirationChecks, DivineInspirationMode,
     FAST_BUILD_MINUTES, FollowerForms,
     LegendaryWeapons, RegionAccessItems, RegionAccessOrder, StartingCurses,
-    StartingTarotPool, StartingWeapons,
+    StartingWeapons, TarotHandSize, TarotStartingHand,
 )
 from .regions import REGION_NAMES, SACRIFICE_GATED_REGION, create_regions
 from .rules import set_rules
@@ -43,7 +44,7 @@ from .rules import set_rules
 # The apworld version, sent in slot data and logged by the client next to its own.
 # A mismatch is only logged, never refused.
 # Keep in step with ArchipelagoPlugin.PluginVersion.
-MOD_VERSION = "0.10.1"
+MOD_VERSION = "0.10.2"
 
 
 class CultOfTheLambWeb(WebWorld):
@@ -69,7 +70,7 @@ class CultOfTheLambWeb(WebWorld):
             "randomize_weapons": True,
             "randomize_curses": True,
             "randomize_tarot_cards": True,
-            "vanilla_follower_quests": "thin_trickle",
+            "vanilla_follower_quests": "unchanged",
             "broom_checks": False,
             "trap_percentage": 0,
             "fast_build": True,
@@ -129,8 +130,7 @@ class CultOfTheLambWeb(WebWorld):
             "divine_inspiration_shuffle": "true_random",
             "divine_inspiration_devotion_cap": 70,
             "sermon_xp_cap": 20,
-            "starting_tarot_cards": 3,
-            "starting_tarot_pool": "any",
+            "tarot_starting_hand": "random_any",
             "trap_percentage": 20,
             "fast_build": True,
             "follower_forms": "checks_plus_free",
@@ -177,7 +177,7 @@ class CultOfTheLambWorld(World):
     region_order: List[str]
 
     # The managed set, and the ones the player starts with.
-    # Starting cards and families get neither a check nor an item.
+    # Starting cards get no item but keep their check.
     tarot_cards: List[TarotCardData]
     starting_tarot_cards: List[TarotCardData]
     weapons: List[EquipmentData]
@@ -219,6 +219,12 @@ class CultOfTheLambWorld(World):
         opts.follower_milestone_checks.value = int(sd["followerMilestoneChecks"])
         opts.snail_shrine_checks.value = int(sd["snailShrineChecks"])
         opts.randomize_tarot_cards.value = int(sd["randomizeTarotCards"])
+        # True on random-hand seeds. Missing on older seeds, which kept the 15 free cards.
+        # random_free stands in for both random modes. The dealt cards come from startingTarotCards.
+        opts.tarot_starting_hand.value = (
+            TarotStartingHand.option_random_free if sd.get("tarotStartingHand")
+            else TarotStartingHand.option_vanilla
+        )
         opts.tarot_shop_checks.value = int(sd["tarotShopChecks"])
         opts.randomize_weapons.value = int(sd["randomizeWeapons"])
         opts.randomize_curses.value = int(sd["randomizeCurses"])
@@ -267,18 +273,33 @@ class CultOfTheLambWorld(World):
         opts = self.options
         ignored: List[str] = []
 
-        if opts.starting_tarot_cards.value > 0:
-            if not opts.randomize_tarot_cards:
-                ignored.append(
-                    "starting_tarot_cards is set, but randomize_tarot_cards is off, so this "
-                    "seed manages no cards to start you with"
-                )
-            elif opts.starting_tarot_pool == StartingTarotPool.option_vanilla_defaults:
-                ignored.append(
-                    "starting_tarot_cards is set, but starting_tarot_pool is vanilla_defaults, "
-                    "which draws from the 15 cards you already begin with. Set "
-                    "starting_tarot_pool to 'any' to actually get extra cards"
-                )
+        hand_settings = [
+            name for name, option, cls in (
+                ("tarot_starting_hand", opts.tarot_starting_hand, TarotStartingHand),
+                ("tarot_hand_size", opts.tarot_hand_size, TarotHandSize),
+            )
+            if option.value != cls.default
+        ]
+        if hand_settings and not opts.randomize_tarot_cards:
+            ignored.append(
+                f"{', '.join(hand_settings)} set, but randomize_tarot_cards is off, so there is "
+                f"no starting hand"
+            )
+        elif (opts.randomize_tarot_cards and not self.tarot_hand_on
+              and "tarot_hand_size" in hand_settings):
+            ignored.append(
+                "tarot_hand_size is set, but tarot_starting_hand is vanilla, which keeps the 15 "
+                "free cards. It only applies to random_free and random_any"
+            )
+
+        if (self.tarot_hand_on
+                and opts.tarot_starting_hand == TarotStartingHand.option_random_free
+                and opts.tarot_hand_size.value > len(DEFAULT_TAROT_CARDS)):
+            ignored.append(
+                f"tarot_hand_size is {opts.tarot_hand_size.value}, but random_free only has "
+                f"{len(DEFAULT_TAROT_CARDS)} cards to deal, so the hand is all "
+                f"{len(DEFAULT_TAROT_CARDS)} of them"
+            )
 
         if opts.starting_weapons.value > StartingWeapons.range_start and not opts.randomize_weapons:
             ignored.append(
@@ -308,13 +329,11 @@ class CultOfTheLambWorld(World):
                 "include_woolhaven is off, so it has been forced off"
             )
 
-        if opts.include_woolhaven and not self.goal_reaches_all_bishops:
+        if opts.include_woolhaven and not self.goal_reaches_all_bishops and not self.tarot_hand_on:
             ignored.append(
-                "include_woolhaven is on, but this seed's goal does not need all four Bishops "
-                "and Woolhaven only opens once they are dead, so its tarot card checks have "
-                "been dropped rather than left sitting past the win condition. The Woolhaven "
-                "sermon tiers and Battler's Bludgeon are still in, because those are earned in "
-                "the base"
+                "include_woolhaven is on, but this seed's goal doesn't need all four Bishops, and "
+                "Woolhaven only opens once they're dead. Its tarot card checks are left out. The "
+                "Woolhaven sermon tiers and Battler's Bludgeon stay in: they're earned in the base"
             )
 
         for message in ignored:
@@ -357,28 +376,37 @@ class CultOfTheLambWorld(World):
         # A shop card's only location is its shop slot.
         # With shop checks off, shop cards go back to the game and buy as in vanilla.
         if not self.options.tarot_shop_checks:
-            shop_cards = {
-                internal
-                for cards_in_hub in TAROT_SHOP_CARDS.values()
-                for _, internal in cards_in_hub
-            }
-            cards = [c for c in cards if c.internal not in shop_cards]
+            cards = [c for c in cards if c.internal not in TAROT_SHOP_INTERNALS]
 
-        # Default cards go back to the game too.
-        # Nothing that calls TarotCards.UnlockTrinket hands out a default card.
-        cards = [c for c in cards if not c.default]
+        if self.tarot_hand_on:
+            return self.deal_tarot_hand(cards)
 
-        if self.options.starting_tarot_pool == StartingTarotPool.option_vanilla_defaults:
-            # Always empty: defaults aren't managed, and all 15 are already in hand.
-            candidates = [c for c in cards if c.default]
-        else:
-            candidates = list(cards)
+        # Vanilla: the 15 free cards go back to the game too.
+        # Nothing in the game unlocks a free card, so one could never be a check.
+        return [c for c in cards if not c.default], []
 
-        # Clamped, not an error. warn_about_ignored_options reports it.
-        count = min(self.options.starting_tarot_cards.value, len(candidates))
-        starting = self.random.sample(candidates, count)
+    def deal_tarot_hand(
+        self, cards: List[TarotCardData]
+    ) -> Tuple[List[TarotCardData], List[TarotCardData]]:
+        """A random hand. The free cards stay managed and the player starts with the dealt ones.
 
-        return cards, starting
+        An undealt free card is an item with no check: nothing in the game unlocks one.
+        random_free has only 15 to deal. warn_about_ignored_options reports a bigger hand_size.
+        """
+        free_hand = self.options.tarot_starting_hand == TarotStartingHand.option_random_free
+        hand = self.sample_up_to(
+            [c for c in cards if c.default or not free_hand], self.options.tarot_hand_size.value)
+        return cards, hand
+
+    def sample_up_to(self, pool: list, count: int) -> list:
+        """count picks from pool, or all of it when it's smaller."""
+        return self.random.sample(pool, min(count, len(pool)))
+
+    @property
+    def tarot_hand_on(self) -> bool:
+        """Whether this seed deals a starting hand rather than leaving the 15 free cards alone."""
+        return bool(self.options.randomize_tarot_cards) and (
+            self.options.tarot_starting_hand != TarotStartingHand.option_vanilla)
 
     def build_region_order(self) -> List[str]:
         """The region unlock order for this seed. Index 0 is free.
@@ -524,6 +552,10 @@ class CultOfTheLambWorld(World):
         item = create_item(name, self.player)
         if name in self.building_tech_items:
             item.classification = ItemClassification.progression
+        elif name in WOOLHAVEN_TAROT_ITEM_NAMES and self.tarot_hand_on:
+            # Woolhaven cards are filler in the table, the class an excluded check needs.
+            # A random-hand seed has no Woolhaven tarot checks, so they're useful like other cards.
+            item.classification = ItemClassification.useful
         return item
 
     @property
@@ -563,7 +595,8 @@ class CultOfTheLambWorld(World):
                 for _ in range(count):
                     item_pool.append(self.create_item(sermon_item_name(name)))
 
-        # One item per managed card the player doesn't start with, matching its location
+        # One item per card the player doesn't already have. Most pair with their own location.
+        # A random-hand seed's undealt free cards and Woolhaven cards have none. Each takes a filler slot.
         starting = {c.display for c in self.starting_tarot_cards}
         for card in self.tarot_cards:
             if card.display not in starting:
@@ -622,11 +655,23 @@ class CultOfTheLambWorld(World):
         # Fails early with the cause. Else AP fails later with "Unplaced Items remaining".
         # curated_checks brings all 38 items whatever divine_inspiration_checks is.
         if remaining < 0:
-            raise OptionError(
+            too_many = (
                 f"This Cult of the Lamb seed has {-remaining} more item(s) than locations to put "
-                f"them in, so it can't be generated. The usual cause is "
+                f"them in, so it can't be generated."
+            )
+            unlocated = self.tarot_items_without_location() if self.tarot_hand_on else 0
+            if unlocated:
+                raise OptionError(
+                    f"{too_many} The starting Tarot hand leaves "
+                    f"{unlocated} card item(s) with no check of their own (free cards you weren't "
+                    f"dealt, and Woolhaven cards), and each one takes the place of a filler item. "
+                    f"Raise tarot_hand_size ({self.options.tarot_hand_size.value}), set "
+                    f"tarot_starting_hand to vanilla, or turn another check block back on."
+                )
+            raise OptionError(
+                f"{too_many} The usual cause is "
                 f"divine_inspiration_checks ({self.options.divine_inspiration_checks.value}) "
-                f"being low while other check blocks are switched off - the curated Divine "
+                f"being low while other check blocks are switched off. The curated Divine "
                 f"Inspiration block always contributes "
                 f"{len(DI_CURATED_ITEM_NAMES)} items regardless of how many checks it has. "
                 f"Raise divine_inspiration_checks, or turn another check block back on."
@@ -636,6 +681,17 @@ class CultOfTheLambWorld(World):
             item_pool.append(self.create_item(self.get_filler_item_name()))
 
         self.multiworld.itempool += item_pool
+
+    def tarot_items_without_location(self) -> int:
+        """How many pooled card items have no location of their own, so each costs a filler."""
+        created = {location.name for location in self.multiworld.get_locations(self.player)}
+        starting = {c.internal for c in self.starting_tarot_cards}
+        return sum(
+            1 for c in self.tarot_cards
+            if c.internal not in starting
+            and c.internal not in TAROT_SHOP_INTERNALS
+            and f"Tarot Card - {c.display}" not in created
+        )
 
     def set_rules(self) -> None:
         """Access rules and the completion condition. See rules.py."""
@@ -712,10 +768,13 @@ class CultOfTheLambWorld(World):
             "followerLocationCount": FOLLOWER_MILESTONE_COUNT,
 
             "randomizeTarotCards": bool(self.options.randomize_tarot_cards.value),
-            # AP name -> TarotCards.Card enum name.
-            # The managed set: the client revokes these on connect and watches for unlocks.
+            # True: startingTarotCards is a dealt hand and the free cards are managed.
+            # Missing or false: the game's 15 free cards, unmanaged.
+            "tarotStartingHand": self.tarot_hand_on,
+            # AP name -> TarotCards.Card enum name. Display names differ from enum names.
+            # Also the set the client rebuilds and watches.
             "tarotCards": {card.item_name: card.internal for card in self.tarot_cards},
-            # Granted back right after the revoke
+            # The dealt hand. Empty with vanilla, where the player keeps the 15 free cards.
             "startingTarotCards": [card.internal for card in self.starting_tarot_cards],
             # Only cards whose location regions.py created.
             # The client sends no check for a managed card missing here.
@@ -837,6 +896,11 @@ class CultOfTheLambWorld(World):
             "snailLocationCount": SNAIL_SHRINE_COUNT,
 
             "tarotShopChecks": bool(self.options.tarot_shop_checks.value),
+            # FollowerLocation name -> that hub's Discovered check
+            "hubDiscoveryLocations": {
+                HUB_MAP_LOCATIONS[hub]: location_name_to_id[f"{hub} - Discovered"]
+                for hub in TAROT_SHOP_HUBS.values()
+            },
             # Keyed by the TarotCards.Card enum name the client reads off a BuyEntry
             "tarotShopLocations": {
                 internal: location_name_to_id[f"{TAROT_SHOP_HUBS[region]} - {display}"]

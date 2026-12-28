@@ -4,11 +4,11 @@ from BaseClasses import LocationProgressType
 from worlds.generic.Rules import add_rule, set_rule
 
 from .items import (
-    BUILDINGS, DI_GATE_ITEM, PROGRESSIVE_REGION_ACCESS, di_tech_item,
-    domain_item_name,
+    BUILDINGS, DI_GATE_ITEM, HUB_TAROT_CARDS, PROGRESSIVE_REGION_ACCESS, TAROT_CARDS,
+    TAROT_SHOP_HUBS, di_tech_item, domain_item_name, hub_found_item_name,
 )
 from .cosmetics import NAMED_FORM_CHECKS
-from .locations import SNAIL_SHRINE_COUNT, location_table
+from .locations import SNAIL_SHRINE_COUNT, TAROT_SHOP_CARDS, location_table
 from .regions import REGION_NAMES
 
 # The progressive item the curated Divine Inspiration block gates on, and its copy count
@@ -69,6 +69,20 @@ def set_rules(world: "CultOfTheLambWorld") -> None:
 
         if world.options.broom_checks:
             set_depth_rules(world, "Broom")
+
+    # Checks inside a hub need the hub found, not only its region open
+    created = {location.name for location in multiworld.get_locations(player)}
+    if world.options.tarot_shop_checks:
+        for region_name, hub in TAROT_SHOP_HUBS.items():
+            for display, _ in TAROT_SHOP_CARDS[region_name]:
+                add_rule(multiworld.get_location(f"{hub} - {display}", player),
+                         lambda state, item=hub_found_item_name(hub): state.has(item, player))
+    display_by_internal = {card.internal: card.display for card in TAROT_CARDS}
+    for internal, hub in HUB_TAROT_CARDS.items():
+        name = f"Tarot Card - {display_by_internal[internal]}"
+        if name in created:
+            add_rule(multiworld.get_location(name, player),
+                     lambda state, item=hub_found_item_name(hub): state.has(item, player))
 
     # Outside the gated block on purpose. all_unlocked seeds need these rules too.
     if world.goal_reaches_all_bishops:
@@ -326,11 +340,10 @@ def set_named_form_rules(world: "CultOfTheLambWorld") -> None:
 def set_snail_shrine_rules(world: "CultOfTheLambWorld") -> None:
     """Snail Shrine N is the Nth shrine lit, in any order, so it needs N reachable shrines.
     Shells only come from Anura's snails.
-    One shrine is at the Lonely Shack and one in each hub.
-    Anura open gives two, each other open region one more."""
+    One shrine is at the Lonely Shack, the other four are one per hub."""
     player = world.player
     created = {location.name for location in world.multiworld.get_locations(player)}
-    others = [region for region in REGION_NAMES if region != SHELL_REGION]
+    found = [hub_found_item_name(hub) for hub in TAROT_SHOP_HUBS.values()]
 
     for n in range(1, SNAIL_SHRINE_COUNT + 1):
         name = f"Snail Shrine {n}"
@@ -338,8 +351,8 @@ def set_snail_shrine_rules(world: "CultOfTheLambWorld") -> None:
             continue
         set_rule(
             world.multiworld.get_location(name, player),
-            lambda state, extra=max(0, n - 2): state.can_reach_region(SHELL_REGION, player)
-            and sum(state.can_reach_region(region, player) for region in others) >= extra,
+            lambda state, need=n: state.can_reach_region(SHELL_REGION, player)
+            and 1 + sum(state.has(item, player) for item in found) >= need,
         )
 
 

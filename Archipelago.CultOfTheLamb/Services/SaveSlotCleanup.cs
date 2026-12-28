@@ -44,8 +44,6 @@ internal static class SaveSlotCleanup
     internal static void Forget(int slot)
     {
         AppliedItemStore.ForgetSlot(slot);
-        ManagedCollectionStore.Settle(
-            TarotCollectionBacking.Key, slot, TarotCollectionBacking.LegacyKey);
         UpgradeReveal.ForgetSlot(slot);
     }
 

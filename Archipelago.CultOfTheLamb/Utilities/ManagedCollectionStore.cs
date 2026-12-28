@@ -5,9 +5,9 @@ using BepInEx;
 
 namespace Archipelago.CultOfTheLamb;
 
-// Remembers what Archipelago took out of a save and hasn't given back yet.
+// Remembers what Archipelago owes a save: the upgrade reveals (UpgradeReveal).
 // Its own file: memory is lost on a crash and the game save can't take new fields.
-// Keyed by collection and save slot, not seed. The save is owed its cards back whatever seed you're on.
+// Keyed by collection and save slot, not seed. Entries are stored by name.
 internal static class ManagedCollectionStore
 {
     private static string StorePath =>
@@ -29,20 +29,13 @@ internal static class ManagedCollectionStore
     }
 
     // Names this game version doesn't know are skipped with a warning.
-    // legacyKey is tarot's key from before this store was shared.
-    internal static List<T> Owed<T>(string collection, int saveSlot, string legacyKey = null)
+    internal static List<T> Owed<T>(string collection, int saveSlot)
         where T : struct, Enum
     {
         var result = new List<T>();
-        var entries = ReadAll();
 
-        if (!entries.TryGetValue(KeyFor(collection, saveSlot), out var joined)
-            && (legacyKey == null || !entries.TryGetValue($"{legacyKey}{saveSlot}", out joined)))
-        {
-            return result;
-        }
-
-        if (string.IsNullOrEmpty(joined))
+        if (!ReadAll().TryGetValue(KeyFor(collection, saveSlot), out var joined)
+            || string.IsNullOrEmpty(joined))
         {
             return result;
         }
@@ -67,14 +60,16 @@ internal static class ManagedCollectionStore
         return result;
     }
 
-    internal static void Settle(string collection, int saveSlot, string legacyKey = null)
+    internal static void Settle(string collection, int saveSlot)
     {
         Write(KeyFor(collection, saveSlot), null);
-        if (legacyKey != null)
-        {
-            Write($"{legacyKey}{saveSlot}", null);
-        }
     }
+
+    // Tarot rows from 0.10.1 and earlier, under "tarot.saveN" or a bare "saveN".
+    // Nothing reads them now. Skipped here and dropped on the next write.
+    private static bool IsOldTarotRow(string key) =>
+        key.StartsWith("tarot.", StringComparison.Ordinal)
+        || key.StartsWith("save", StringComparison.Ordinal);
 
     private static void Write(string key, string value)
     {
@@ -101,7 +96,7 @@ internal static class ManagedCollectionStore
         }
         catch (Exception e)
         {
-            // A lost record means a crash could cost the player their cards.
+            // A lost record means a crash could cost the player an upgrade's effect.
             Log.LogWarning($"[AP] Could not write {StorePath}: {e.Message}");
         }
     }
@@ -124,7 +119,11 @@ internal static class ManagedCollectionStore
                     continue;
                 }
 
-                result[line.Substring(0, split)] = line.Substring(split + 1);
+                var key = line.Substring(0, split);
+                if (!IsOldTarotRow(key))
+                {
+                    result[key] = line.Substring(split + 1);
+                }
             }
         }
         catch (Exception e)

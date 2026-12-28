@@ -547,7 +547,7 @@ internal class QuestGuideService : IService
 
         if (SlotData.GetBool(slotData, "randomizeTarotCards"))
         {
-            // Counted from checks. TarotService empties PlayerFoundTrinkets of every managed card.
+            // Counted from checks. The collection holds what was sent, not what was earned.
             AddIdList(result, IdTarotCards, "tarot cards",
                 SlotData.ParseIdValues(slotData, "tarotCardLocations"),
                 (current, target) => $"Find tarot cards on crusade - {current} of {target}");

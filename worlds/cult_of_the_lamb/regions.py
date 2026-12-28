@@ -2,7 +2,9 @@ from typing import TYPE_CHECKING
 
 from BaseClasses import Region
 
-from .items import BROOM_LEVEL_COUNT, BROOM_REACHABLE_LEVELS, TAROT_CARDS
+from .items import (
+    BROOM_LEVEL_COUNT, BROOM_REACHABLE_LEVELS, TAROT_CARDS, TAROT_SHOP_HUBS, hub_found_item_name,
+)
 from .locations import (
     DIVINE_INSPIRATION_COUNT, CultOfTheLambLocation, get_locations_for_region, location_name_to_id,
     location_table,
@@ -30,8 +32,9 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     # Woolhaven's tarot checks, dropped when the goal doesn't need all four Bishops.
     # Dropped, not ruled: they'd sit past the win holding other players' items.
     # Cards only: the sermons and Battler's Bludgeon are earned at the base.
+    # A starting-hand seed drops them on every goal. Their sources are Woolhaven chains the logic doesn't model.
     woolhaven_out = set()
-    if include_dlc and not world.goal_reaches_all_bishops:
+    if include_dlc and (not world.goal_reaches_all_bishops or world.tarot_hand_on):
         woolhaven_out = {
             name for name, data in location_table.items()
             if data.dlc and data.category == "TarotCard"
@@ -44,13 +47,13 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
     menu.connect(cult)
 
     # Locations this seed skips, filtered by name. location_table keeps them for stable ids.
-    # Starting cards, and cards handed back to the game (the 15 defaults, shop cards with shop
-    # checks off).
+    # Cards handed back to the game (shop cards with shop checks off, the 15 defaults with vanilla).
+    # A default card never has a location: nothing in the game unlocks one.
+    # Starting cards keep theirs. Earning a card you already hold is still a check.
     managed = {card.display for card in world.tarot_cards}
-    begins_with = {card.display for card in world.starting_tarot_cards}
     starting = {
         f"Tarot Card - {card.display}" for card in TAROT_CARDS
-        if card.display not in managed or card.display in begins_with
+        if card.display not in managed or card.default
     }
 
     # Starting weapon and curse families
@@ -93,6 +96,8 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
         ], player)
 
     region_categories = {"Miniboss", "Bishop", "Witness"}
+    # Always: shop slots, hub cards and Snail Shrines gate on these
+    region_categories.add("HubDiscovery")
     if world.options.tarot_shop_checks:
         region_categories.add("TarotShop")
     if world.options.randomize_tarot_cards:
@@ -113,6 +118,11 @@ def create_regions(world: "CultOfTheLambWorld") -> None:
         ], player)
         multiworld.regions.append(region)
         cult.connect(region, f"Cult -> {region_name}")
+
+    # Each hub's Found item stays on its own Discovered check
+    for hub in TAROT_SHOP_HUBS.values():
+        multiworld.get_location(f"{hub} - Discovered", player).place_locked_item(
+            world.create_item(hub_found_item_name(hub)))
 
 
 # Broom levels the game can't reach. See BROOM_REACHABLE_LEVELS.

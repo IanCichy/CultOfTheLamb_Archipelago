@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.10.2
+
+### Changed
+
+- Tarot cards have been reworked!
+
+  You start with a random hand of cards (`tarot_hand_size`, 10 default), and free cards you
+  didn't get now become items.
+
+  `tarot_starting_hand` options are:
+  - `random_free` from the 15 free cards (default)
+  - `random_any` from any card
+  - `vanilla` for the game's 15 free cards as before
+
+- `starting_tarot_cards` and `starting_tarot_pool` options have been removed. Use
+  `tarot_starting_hand` and `tarot_hand_size` instead (or just grab a fresh yaml).
+- Cards you start with keep their check. (ex: get a knucklebones card free on generation, beating
+  that opponent still holds an item to send)
+- Each hub has a new check for finding it ("Spore Grotto - Discovered"). Checks inside a hub (its
+  tarot shop, its Snail Shrine, Neptune's Curse from the fisherman, etc.) stay out of logic until
+  you've found it, so trackers no longer show them too early.
+- Tarot cards earned while disconnected now send their check when you reconnect.
+- Follower quests are no longer trimmed by default (`vanilla_follower_quests: unchanged`), this
+  was causing more issues than it fixed.
+
+### Fixed
+
+- When follower quests were trimmed the grass and poop meals would never be learned.
+  Both recipes are now given for free in that case.
+- Tarot cards: Ambrosia, The Hearts III, The Collector and The Intangible now work correctly.
+
+  - The shops will sell the card, even if you already own it, and stop selling it once it's been
+    bought.
+  - They are also sold whenever you find their room, since the default game waits for Bishop
+    deaths that may be out of sequence.
+
 ## 0.10.1
 
 ### Added

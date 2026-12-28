@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Archipelago.CultOfTheLamb.Patches;
 using Archipelago.MultiClient.Net;
 using Newtonsoft.Json.Linq;
@@ -7,71 +8,237 @@ using Newtonsoft.Json.Linq;
 namespace Archipelago.CultOfTheLamb.Services;
 
 // Grants tarot card items and sends a check when the game unlocks a managed card.
-// Cards are matched by AP item name from slot data. Display names differ ("The Burning Dead" is Skull).
-// A card earned while disconnected sends no check. The connect sweep revokes it.
+// Each connect rebuilds the collection: unmanaged cards, the starting hand, then the item replay.
+// TarotOfferGatePatch keeps a sent card on offer where the game only offers unowned cards.
+// Cards are matched by AP item name. Display names differ ("The Burning Dead" is Skull).
 internal class TarotService : IService
 {
     private readonly ArchipelagoSession session;
 
     private readonly Dictionary<string, TarotCards.Card> itemNameToCard;
 
-    // Cards sold in shops are absent. Their check lives on the shop slot.
-    private readonly Dictionary<TarotCards.Card, long> cardToCheckId;
+    // Card -> its "Tarot Card - X" location id, from slot data (Hearts2 -> 3051099).
+    // A card with no check isn't in here.
+    private readonly Dictionary<TarotCards.Card, long> locationIdByCard;
 
+    // The dealt hand on a random-hand seed. Empty on a vanilla one
     private readonly HashSet<TarotCards.Card> startingCards;
 
-    private readonly ManagedCollection<TarotCards.Card> collection;
+    private readonly HashSet<TarotCards.Card> managed;
+
+    // Cards the multiworld sent. Rebuilt by the item replay on every connect
+    private readonly HashSet<TarotCards.Card> received = new();
+
+    private readonly bool randomizedHand;
+
+    // Set until the collection has been rebuilt into a loaded save
+    private bool dealPending;
+
+    // Managed cards the deal found that weren't dealt or sent yet: sent by the multiworld in an
+    // earlier session, or earned while disconnected. Sorted out once the item history is in.
+    private readonly HashSet<TarotCards.Card> unexplained = new();
+
+    // The item history comes in the same server message as Connected, but can land after Register.
+    // Seconds after connect before unexplained cards are judged.
+    private const float OfflineCheckDelay = 3f;
+    private float offlineCheckAt;
+
+    // True once the item replay has caught up with what this save applied before
+    internal Func<bool> ItemReplayDone;
 
     internal TarotService(
         ArchipelagoSession session,
         Dictionary<string, TarotCards.Card> itemNameToCard,
-        Dictionary<TarotCards.Card, long> cardToCheckId,
-        HashSet<TarotCards.Card> startingCards)
+        Dictionary<TarotCards.Card, long> locationIdByCard,
+        HashSet<TarotCards.Card> startingCards,
+        bool randomizedHand)
     {
         this.session = session;
         this.itemNameToCard = itemNameToCard ?? new Dictionary<string, TarotCards.Card>();
-        this.cardToCheckId = cardToCheckId ?? new Dictionary<TarotCards.Card, long>();
+        this.locationIdByCard = locationIdByCard ?? new Dictionary<TarotCards.Card, long>();
         this.startingCards = startingCards ?? new HashSet<TarotCards.Card>();
-
-        collection = new ManagedCollection<TarotCards.Card>(
-            TarotCollectionBacking.Key,
-            new TarotCollectionBacking(),
-            this.itemNameToCard.Values,
-            TarotCollectionBacking.Noun,
-            TarotCollectionBacking.LegacyKey);
+        managed = new HashSet<TarotCards.Card>(this.itemNameToCard.Values);
+        this.randomizedHand = randomizedHand;
     }
 
     public void Register()
     {
-        collection.Begin();
-        GrantStartingCards();
-
         TarotUnlockPatch.Decide = Decide;
-        TarotVisibility.GrantedCards = () => collection.Granted;
-        Log.LogInfo($"[AP] Tarot cards active: {itemNameToCard.Count} managed, "
-            + $"{startingCards.Count} granted at start.");
+        TarotOfferGatePatch.CheckState = CardCheckState;
+        ShopSlotDisplayPatch.CardCheckIsOpen = CardCheckState;
+        CrusadeTarotStandPatch.Active = true;
+        // A vanilla seed starts with the game's 15. Its tutorial reveal is left alone.
+        TarotHandRevealPatch.Hand = randomizedHand ? startingCards : null;
+        dealPending = true;
+        offlineCheckAt = UnityEngine.Time.realtimeSinceStartup + OfflineCheckDelay;
+        TryDealHand();
+        Log.LogInfo($"[AP] Tarot cards active: {managed.Count} managed, {startingCards.Count} starting card(s){(randomizedHand ? " dealt as a random hand" : " on top of the 15 free cards")}. Cards stay in the save.");
     }
 
     public void Unregister()
     {
-        // Reference writes are safe from any thread.
+        // Reference writes are safe from any thread, and the save owes nothing back.
         TarotUnlockPatch.Decide = null;
-        TarotVisibility.GrantedCards = null;
-
-        // Queued: this runs on the websocket thread, and PlayerFoundTrinkets is a plain List the
-        // main thread iterates. If a reconnect beats the drain, the new session's sweep takes it back.
-        MainThreadQueue.Enqueue(collection.End);
+        TarotOfferGatePatch.CheckState = null;
+        ShopSlotDisplayPatch.CardCheckIsOpen = null;
+        CrusadeTarotStandPatch.Active = false;
+        TarotHandRevealPatch.Hand = null;
     }
 
+    // Only finishes a rebuild that connect couldn't do before a save was loaded.
     internal void Tick()
     {
-        collection.Tick();
+        if (dealPending)
+        {
+            TryDealHand();
+        }
+
+        // A card sent in an earlier session looks unexplained until the replay reaches it
+        if (unexplained.Count > 0 && UnityEngine.Time.realtimeSinceStartup >= offlineCheckAt
+            && ItemReplayDone?.Invoke() == true)
+        {
+            SendOfflineChecks();
+        }
+
+        SendChecksTheSaveRecords();
+    }
+
+    // Card sources the game records in the save. Owning a card proves nothing (dealt cards are
+    // owned from the start), but these flags only flip when the player earns the card.
+    private static readonly (TarotCards.Card Card, Func<DataManager, bool> Earned)[] EarnedBySaveFlag =
+    {
+        // First knucklebones win against each player (Interaction_Knucklebones :227)
+        (TarotCards.Card.Hearts2, d => d.Knucklebones_Opponent_Ratau_Won),
+        (TarotCards.Card.PoisonImmune, d => d.Knucklebones_Opponent_0_Won),          // Flinky
+        (TarotCards.Card.BlackSoulOnDamage, d => d.Knucklebones_Opponent_1_Won),     // Klunko and Bop
+        (TarotCards.Card.BlackSoulAutoRecharge, d => d.Knucklebones_Opponent_2_Won), // Shrumy
+        // The fisherman goes 1 -> 2 when he hands over the card (Interaction_FishermanRatoo :183)
+        (TarotCards.Card.NeptunesCurse, d => d.RatooFishingProgress >= 2),
+    };
+
+    // Checks from EarnedBySaveFlag sent this session. Tick sends each one once
+    private readonly HashSet<TarotCards.Card> sentFromSave = new();
+
+    // Catches checks earned while disconnected, or on another seed with the same save
+    private void SendChecksTheSaveRecords()
+    {
+        var data = SaveSlot.IsLoaded ? DataManager.Instance : null;
+        if (data == null || sentFromSave.Count == EarnedBySaveFlag.Length)
+        {
+            return;
+        }
+
+        foreach (var (card, earned) in EarnedBySaveFlag)
+        {
+            if (sentFromSave.Contains(card) || !earned(data))
+            {
+                continue;
+            }
+
+            sentFromSave.Add(card);
+            if (CardCheckState(card) == true)
+            {
+                Log.LogInfo($"[AP] The save shows tarot card {card} was earned - sending its check.");
+                CheckSender.Send(session, locationIdByCard[card]);
+            }
+        }
+    }
+
+    // A managed card in the save that the multiworld never sent was earned while disconnected.
+    // Its check goes out now. The card stays out: it comes from the multiworld like any other.
+    private void SendOfflineChecks()
+    {
+        var sent = new HashSet<TarotCards.Card>(received);
+        foreach (var item in session.Items.AllItemsReceived)
+        {
+            if (item?.ItemName != null && itemNameToCard.TryGetValue(item.ItemName, out var card))
+            {
+                sent.Add(card);
+            }
+        }
+
+        var sentNow = 0;
+        foreach (var card in unexplained)
+        {
+            if (!sent.Contains(card) && CheckIsOpen(card))
+            {
+                CheckSender.Send(session, locationIdByCard[card]);
+                sentNow++;
+            }
+        }
+
+        unexplained.Clear();
+        if (sentNow > 0)
+        {
+            Log.LogInfo($"[AP] Sent {sentNow} tarot check(s) for cards earned while disconnected.");
+        }
+    }
+
+    // Replaces the collection in one assignment. GameManager.Awake (:175) refills the 15 free
+    // cards into an empty list. Runs on every connect from slot data and the item history alone.
+    private void TryDealHand()
+    {
+        if (!SaveSlot.IsLoaded || DataManager.Instance?.PlayerFoundTrinkets == null)
+        {
+            return;
+        }
+
+        dealPending = false;
+
+        var found = DataManager.Instance.PlayerFoundTrinkets;
+        var notYetSent = found.Where(card => managed.Contains(card) && !startingCards.Contains(card)
+            && !received.Contains(card) && !KeptWithoutCheck(card)).ToList();
+        unexplained.UnionWith(notYetSent);
+
+        // Unmanaged cards stay: co-op, post-game, shop cards without shop checks, and on a vanilla
+        // seed the 15 free cards. So do Woolhaven cards the game gave out with no check to send.
+        var hand = found.Where(card => !managed.Contains(card) || KeptWithoutCheck(card))
+            .Concat(startingCards)
+            .Concat(received)
+            .Distinct()
+            .ToList();
+
+        // Only possible with broken slot data. Leaving the save alone beats letting the game
+        // refill it with the 15.
+        if (hand.Count == 0)
+        {
+            Log.LogWarning("[AP] This seed's starting tarot cards are empty, so the collection was left as it is.");
+            return;
+        }
+
+        DataManager.Instance.PlayerFoundTrinkets = hand;
+
+        Log.LogInfo($"[AP] Dealt the tarot cards: {startingCards.Count} starting card(s), {notYetSent.Count} other managed card(s) cleared until the item replay adds back what the multiworld has sent. {hand.Count} card(s) in the collection now.");
+    }
+
+    // A Woolhaven card with no location this seed. The game gives it out, and nothing is owed back
+    private bool KeptWithoutCheck(TarotCards.Card card) =>
+        managed.Contains(card) && !locationIdByCard.ContainsKey(card)
+        && TarotCards.MajorDLCCards.Contains(card);
+
+    // Whether earning this card would still send a check. False for cards with no location of
+    // their own (free, Woolhaven and shop cards) and for checks already sent.
+    private bool CheckIsOpen(TarotCards.Card card)
+    {
+        return locationIdByCard.TryGetValue(card, out var checkId)
+            && !session.Locations.AllLocationsChecked.Contains(checkId);
+    }
+
+    // Null for a card with no check of its own, else whether that check is still open
+    private bool? CardCheckState(TarotCards.Card card)
+    {
+        if (!locationIdByCard.TryGetValue(card, out var checkId))
+        {
+            return null;
+        }
+
+        return !session.Locations.AllLocationsChecked.Contains(checkId);
     }
 
     private TarotUnlockPatch.UnlockDecision Decide(TarotCards.Card card)
     {
         // Co-op cards, or Woolhaven ones without the DLC option. Nothing here would grant them back.
-        if (!collection.IsManaged(card))
+        if (!managed.Contains(card))
         {
             return TarotUnlockPatch.UnlockDecision.Allow;
         }
@@ -81,19 +248,28 @@ internal class TarotService : IService
             return TarotUnlockPatch.UnlockDecision.Swallow;
         }
 
-        // Sent even when the card is already granted.
+        // Sent even when the card is already held.
         // Finding a card the multiworld already gave you still pays its check.
-        if (cardToCheckId.TryGetValue(card, out var checkId))
+        if (locationIdByCard.TryGetValue(card, out var checkId))
         {
             CheckSender.Send(session, checkId);
             return TarotUnlockPatch.UnlockDecision.SendCheck;
         }
 
-        // Its check lives on a shop slot, but the card still comes from the pool.
-        return TarotUnlockPatch.UnlockDecision.Swallow;
+        // Already held, like the tutorial deck reveal unlocking your dealt hand. Nothing to log
+        if (DataManager.Instance?.PlayerFoundTrinkets?.Contains(card) == true)
+        {
+            return TarotUnlockPatch.UnlockDecision.Swallow;
+        }
+
+        // No check of its own (a Woolhaven card on a starting-hand seed). The game gives it, and the
+        // multiworld's copy is a duplicate when it arrives
+        Log.LogInfo($"[AP] Tarot unlock {card}: no check of its own, so the game gives it.");
+        return TarotUnlockPatch.UnlockDecision.Allow;
     }
 
-    // A set Add. Safe to replay. The collection is rebuilt from the item history on every connect.
+    // A set Add. Safe to replay: the item history replays on every connect.
+    // No game alert. The item popup already announces it.
     internal bool TryApplyItem(string itemName)
     {
         if (itemName == null || !itemNameToCard.TryGetValue(itemName, out var card))
@@ -101,19 +277,20 @@ internal class TarotService : IService
             return false;
         }
 
-        // No game alert: it would badge a card the game's own collection doesn't contain.
-        collection.Grant(card);
+        received.Add(card);
+        var found = SaveSlot.IsLoaded ? DataManager.Instance?.PlayerFoundTrinkets : null;
+        if (found == null)
+        {
+            // Mid-load. The next Tick re-deals once the save is back, and that picks this up.
+            dealPending = true;
+        }
+        else if (!found.Contains(card))
+        {
+            found.Add(card);
+        }
 
         Log.LogInfo($"[AP] Tarot card '{itemName}' ({card}) unlocked.");
         return true;
-    }
-
-    private void GrantStartingCards()
-    {
-        foreach (var card in startingCards)
-        {
-            collection.Grant(card);
-        }
     }
 
     internal static Dictionary<string, TarotCards.Card> ParseCards(

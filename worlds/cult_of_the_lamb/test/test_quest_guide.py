@@ -30,8 +30,8 @@ class TestDefaults(GuideTestBase):
     options = {}
 
     def test_defaults(self):
-        # Guide on, vanilla quests trimmed to a thin trickle.
-        self.assertEqual(self.guide(), (True, 1))
+        # Guide on, vanilla quests unchanged.
+        self.assertEqual(self.guide(), (True, 0))
 
 
 class TestIndependentAxes(GuideTestBase):

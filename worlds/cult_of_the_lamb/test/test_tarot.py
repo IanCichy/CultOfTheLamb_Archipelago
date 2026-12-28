@@ -7,11 +7,8 @@ from BaseClasses import LocationProgressType
 from test.bases import WorldTestBase
 
 from ..items import POSTGAME_TAROT_CARDS, REGION_TAROT_CARDS, TAROT_CARDS
-from ..locations import TAROT_SHOP_CARDS, TAROT_SHOP_HUBS, location_table
-
-
-def shop_card_internals():
-    return {internal for cards in TAROT_SHOP_CARDS.values() for _, internal in cards}
+from ..locations import TAROT_SHOP_CARDS, TAROT_SHOP_HUBS, TAROT_SHOP_INTERNALS, location_table
+from ..items import HUB_MAP_LOCATIONS, hub_found_item_name
 
 
 def shop_location_by_internal():
@@ -33,7 +30,8 @@ class TarotTestBase(WorldTestBase):
         return {location.name for location in self.multiworld.get_locations(1)}
 
     def assert_one_location_per_managed_card(self):
-        """Every managed card has exactly one created location, card or shop. Starting cards have none.
+        """Every managed card has exactly one created location, card or shop.
+        Starting cards keep their location but are never pooled.
 
         A managed card is one the client withholds.
         Checked against the created locations.
@@ -46,17 +44,25 @@ class TarotTestBase(WorldTestBase):
 
         # Location names come from the card's in-game name, not the item-name key.
         location_by_internal = {c.internal: f"Tarot Card - {c.display}" for c in TAROT_CARDS}
+        card_by_internal = {c.internal: c for c in TAROT_CARDS}
+        pooled = {item.name for item in self.multiworld.itempool}
 
         for item_name, internal in slot_data["tarotCards"].items():
             if internal in starting:
-                # Granted at connect. No location.
-                self.assertNotIn(
-                    internal, slot_data["tarotCardLocations"], f"{item_name} starts owned"
-                )
-                continue
+                self.assertNotIn(item_name, pooled, f"{item_name} starts owned but is pooled")
 
             has_card_location = location_by_internal[internal] in names
             has_shop_location = shop_locations.get(internal) in names
+
+            # A starting-hand seed pools these as items with no check: nothing unlocks a free
+            # card, and Woolhaven card checks are left out entirely.
+            card = card_by_internal[internal]
+            if slot_data["tarotStartingHand"] and (card.default or card.dlc):
+                self.assertFalse(has_card_location or has_shop_location,
+                                 f"{item_name} is item-only but has a location")
+                if internal not in starting:
+                    self.assertIn(item_name, pooled, f"{item_name} is item-only but not pooled")
+                continue
 
             self.assertTrue(
                 has_card_location or has_shop_location,
@@ -149,7 +155,7 @@ class TestTarotShopChecksOff(TarotTestBase):
     def test_shop_cards_are_left_to_the_game(self):
         managed = set(self.world.fill_slot_data()["tarotCards"].values())
         self.assertEqual(
-            managed & shop_card_internals(),
+            managed & TAROT_SHOP_INTERNALS,
             set(),
             "with shop checks off, shop cards must be unmanaged - otherwise buying one "
             "costs gold, grants nothing and sends nothing, repeatably",
@@ -158,7 +164,8 @@ class TestTarotShopChecksOff(TarotTestBase):
     def test_no_shop_locations_exist(self):
         hubs = tuple(TAROT_SHOP_HUBS.values())
         self.assertEqual(
-            [name for name in self.location_names if name.startswith(hubs)], []
+            [name for name in self.location_names
+             if name.startswith(hubs) and not name.endswith(" - Discovered")], []
         )
 
 
@@ -167,6 +174,7 @@ class TestTarotWithWoolhaven(TarotTestBase):
         "randomize_tarot_cards": 1,
         "tarot_shop_checks": 1,
         "include_woolhaven": 1,
+        "tarot_starting_hand": "vanilla",
     }
 
     def test_one_location_per_managed_card(self):
@@ -204,6 +212,7 @@ class TestTarotHeavyWoolhavenSeed(TarotTestBase):
         "snail_shrine_checks": 0,
         "randomize_weapons": 0,
         "randomize_curses": 0,
+        "tarot_starting_hand": "vanilla",
     }
 
     def test_enough_filler_for_the_excluded_checks(self):
@@ -229,13 +238,13 @@ class TestTarotWoolhavenPastTheGoal(TarotTestBase):
 
 
 class TestTarotStartingPoolAny(TarotTestBase):
-    """`any` can deal a shop card as a starting card."""
+    """random_any can deal a shop card as a starting card."""
 
     options = {
         "randomize_tarot_cards": 1,
         "tarot_shop_checks": 1,
-        "starting_tarot_pool": 1,
-        "starting_tarot_cards": 12,
+        "tarot_starting_hand": "random_any",
+        "tarot_hand_size": 20,
     }
 
     def test_one_location_per_managed_card(self):
@@ -245,17 +254,12 @@ class TestTarotStartingPoolAny(TarotTestBase):
         self.assert_slot_data_ids_exist()
 
 
-class TestTarotStartingCountWithVanillaPool(TarotTestBase):
-    """vanilla_defaults plus a starting count deals nothing.
-
-    The game's 15 are dropped from the pool before any are dealt.
-    warn_about_ignored_options says so at generation time.
-    """
+class TestTarotVanillaDealsNothing(TarotTestBase):
+    """vanilla keeps the game's 15 free cards, so nothing is dealt and no free card is managed."""
 
     options = {
         "randomize_tarot_cards": 1,
-        "starting_tarot_cards": 20,
-        "starting_tarot_pool": 0,  # vanilla_defaults
+        "tarot_starting_hand": "vanilla",
     }
 
     def test_no_starting_cards_are_dealt(self):
@@ -278,19 +282,90 @@ class TestTarotDisabled(TarotTestBase):
         self.assertEqual(
             [name for name in self.location_names if name.startswith("Tarot Card - ")], []
         )
+        self.assertFalse(slot_data["tarotStartingHand"])
+        self.assertEqual(self.world.starting_tarot_cards, [])
 
 
 class TestNeptunesCurseNeedsOnlyPilgrimsPassage(TarotTestBase):
-    """Neptune's Curse is one fish caught in Pilgrim's Passage, Darkwood's hub, so it opens with
-    Darkwood and nothing else."""
+    """Neptune's Curse is one fish caught in Pilgrim's Passage, Darkwood's hub. It opens with
+    Darkwood and the hub found, which Darkwood alone can do."""
     options = {
         "randomize_tarot_cards": 1,
         "region_access_order": "vanilla_order",
-        "starting_tarot_cards": 0,
     }
 
     def test_reachable_with_no_items(self):
         from BaseClasses import CollectionState
         location = self.multiworld.get_location("Tarot Card - Neptune’s Curse", 1)
         self.assertEqual(location.parent_region.name, "Darkwood")
-        self.assertTrue(location.can_reach(CollectionState(self.multiworld)))
+        state = CollectionState(self.multiworld)
+        # Picks up Pilgrim's Passage Found from its Discovered check in Darkwood
+        state.sweep_for_advancements()
+        self.assertTrue(location.can_reach(state))
+
+
+# The classes above run in the default randomized mode, except where they pin vanilla.
+# These re-run the general ones on the old model, which seeds from before the hand still use.
+class TestTarotDefaultsKeepFreeCards(TestTarotDefaults):
+    options = {**TestTarotDefaults.options, "tarot_starting_hand": "vanilla"}
+
+    def test_flag_is_off_and_defaults_unmanaged(self):
+        slot_data = self.world.fill_slot_data()
+        self.assertFalse(slot_data["tarotStartingHand"])
+        self.assertFalse(
+            {c.internal for c in TAROT_CARDS if c.default} & set(slot_data["tarotCards"].values()))
+
+
+class TestTarotShopChecksOffKeepFreeCards(TestTarotShopChecksOff):
+    options = {**TestTarotShopChecksOff.options, "tarot_starting_hand": "vanilla"}
+
+
+class TestHubDiscovery(TarotTestBase):
+    """Each hub's shop slots wait for its Discovered check, which holds the hub's Found item."""
+    options = {"randomize_tarot_cards": True, "tarot_shop_checks": True}
+
+    def test_discovered_checks_hold_their_found_item(self):
+        for hub in TAROT_SHOP_HUBS.values():
+            location = self.multiworld.get_location(f"{hub} - Discovered", self.player)
+            self.assertIsNotNone(location.item, f"{hub} - Discovered is empty")
+            self.assertEqual(location.item.name, hub_found_item_name(hub))
+            self.assertTrue(location.locked, f"{hub} - Discovered can be refilled")
+
+    def test_shop_slots_need_the_hub_found(self):
+        state = self.multiworld.get_all_state(False)
+        for region, hub in TAROT_SHOP_HUBS.items():
+            found = self.multiworld.find_item(hub_found_item_name(hub), self.player)
+            state.remove(found.item)
+            for display, _ in TAROT_SHOP_CARDS[region]:
+                slot = self.multiworld.get_location(f"{hub} - {display}", self.player)
+                self.assertFalse(slot.can_reach(state), f"{slot.name} is reachable before {hub} is found")
+            state.collect(found.item, True)
+
+    def test_slot_data_maps_each_hub(self):
+        mapping = self.world.fill_slot_data()["hubDiscoveryLocations"]
+        self.assertEqual(set(mapping), set(HUB_MAP_LOCATIONS.values()))
+
+
+class TestHubDiscoveryWithShopChecksOff(TarotTestBase):
+    """The Discovered checks exist on every seed, shop checks or not."""
+    options = {"randomize_tarot_cards": True, "tarot_shop_checks": False}
+
+    def test_discovered_checks_still_exist(self):
+        for hub in TAROT_SHOP_HUBS.values():
+            self.assertIn(f"{hub} - Discovered", self.location_names)
+        self.assertEqual(set(self.world.fill_slot_data()["hubDiscoveryLocations"]),
+                         set(HUB_MAP_LOCATIONS.values()))
+
+
+class TestNeptunesCurseNeedsPilgrimsPassageFound(TarotTestBase):
+    """The fisherman lives in Pilgrim's Passage, so his card waits for the hub."""
+    options = {"randomize_tarot_cards": True, "tarot_starting_hand": "vanilla"}
+
+    def test_needs_the_hub(self):
+        location = self.multiworld.get_location("Tarot Card - Neptune’s Curse", self.player)
+        state = self.multiworld.get_all_state(False)
+        found = self.multiworld.find_item(hub_found_item_name("Pilgrim's Passage"), self.player)
+        state.remove(found.item)
+        self.assertFalse(location.can_reach(state))
+        state.collect(found.item, True)
+        self.assertTrue(location.can_reach(state))

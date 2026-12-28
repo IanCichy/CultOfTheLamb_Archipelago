@@ -141,7 +141,6 @@ class TestWoolhavenLeavesBaseBandsAlone(RulesTestBase):
         "randomize_tarot_cards": 1,
         "randomize_sermon_upgrades": 1,
         "region_access_order": 1,  # randomized, so the bands exist
-        "starting_tarot_cards": 0,  # so both seeds create the same card locations
         "goal": "narinder",
         "include_woolhaven": 1,
     }

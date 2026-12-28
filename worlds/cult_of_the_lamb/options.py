@@ -49,7 +49,7 @@ class ArchipelagoObjectiveGuide(Toggle):
 class VanillaFollowerQuests(Choice):
     """How much of the game's own ~87 follower quests stays in rotation. Most are busywork that
     don't interact with AP, but turning one in is also the main source of
-    follower loyalty XP, so the default trims rather than wipes.
+    follower loyalty XP.
 
     unchanged:    vanilla, every quest offered
     thin_trickle: keep rituals, crusade collections and the follower story chains, drop the rest
@@ -60,7 +60,7 @@ class VanillaFollowerQuests(Choice):
     option_thin_trickle = 1
     option_story_only = 2
     option_none = 3
-    default = 1
+    default = 0
 
 
 class RegionAccessOrder(Choice):
@@ -180,32 +180,31 @@ class SnailShrineChecks(Toggle):
 
 
 class RandomizeTarotCards(Toggle):
-    """Randomize the Tarot Card collection. The cards this seed manages are taken out of your
-    collection on connect and come back as Archipelago items. Shop cards are checked at the
-    shop slot, and the 15 the game starts you with are left alone. Adds no logical length,
-    since no card is ever required."""
+    """Randomize the Tarot Card collection. New cards arrive as
+    items, and earning cards sends checks instead of unlocking the card for you.
+    Shop cards turn on/off via 'tarot_shop_checks'."""
     display_name = "Randomize Tarot Cards"
     default = True
 
 
-class StartingTarotCards(Range):
-    """How many extra Tarot Cards to start with, on top of the 15 the game normally gives you.
-    These have neither a check nor an item, so each one removes one of each. Has no effect
-    with the vanilla_defaults pool below, since those 15 are never randomized."""
-    display_name = "Starting Tarot Cards"
-    range_start = 0
+class TarotStartingHand(Choice):
+    """What Tarot cards you start the game with:
+    vanilla:     the default 15 free cards
+    random_free: a random hand from those 15 instead
+    random_any:  a random hand from any card (Woolhaven ones included if the DLC is on)"""
+    display_name = "Tarot Starting Hand"
+    option_vanilla = 0
+    option_random_free = 1
+    option_random_any = 2
+    default = 1
+
+
+class TarotHandSize(Range):
+    """How many cards are in your starting hand (5-20)."""
+    display_name = "Tarot Hand Size"
+    range_start = 5
     range_end = 20
-    default = 0
-
-
-class StartingTarotPool(Choice):
-    """Which cards the starting ones are drawn from.
-    vanilla_defaults: the 15 the game normally starts you with
-    any:              any randomizable card, Woolhaven ones included if the DLC is on"""
-    display_name = "Starting Tarot Pool"
-    option_vanilla_defaults = 0
-    option_any = 1
-    default = 0
+    default = 10
 
 
 class AllowAchievements(Toggle):
@@ -432,8 +431,8 @@ class CultOfTheLambOptions(PerGameCommonOptions):
     tarot_shop_checks: TarotShopChecks
     snail_shrine_checks: SnailShrineChecks
     randomize_tarot_cards: RandomizeTarotCards
-    starting_tarot_cards: StartingTarotCards
-    starting_tarot_pool: StartingTarotPool
+    tarot_starting_hand: TarotStartingHand
+    tarot_hand_size: TarotHandSize
     allow_achievements: AllowAchievements
     decorations: Decorations
     follower_forms: FollowerForms

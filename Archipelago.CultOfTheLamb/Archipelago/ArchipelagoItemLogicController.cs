@@ -15,6 +15,7 @@ public partial class ArchipelagoItemLogicController : IService
     private readonly RegionUnlockService regionUnlockService;
     private readonly SermonService sermonService;
     private readonly TarotService tarotService;
+    private readonly HubDiscoveryService hubDiscoveryService;
     private readonly EquipmentPoolService weaponPoolService;
     private readonly EquipmentPoolService cursePoolService;
     private readonly DivineInspirationService divineInspirationService;
@@ -26,6 +27,7 @@ public partial class ArchipelagoItemLogicController : IService
         RegionUnlockService regionUnlockService,
         SermonService sermonService,
         TarotService tarotService,
+        HubDiscoveryService hubDiscoveryService,
         EquipmentPoolService weaponPoolService,
         EquipmentPoolService cursePoolService,
         DivineInspirationService divineInspirationService,
@@ -37,6 +39,7 @@ public partial class ArchipelagoItemLogicController : IService
         this.regionUnlockService = regionUnlockService;
         this.sermonService = sermonService;
         this.tarotService = tarotService;
+        this.hubDiscoveryService = hubDiscoveryService;
         this.weaponPoolService = weaponPoolService;
         this.cursePoolService = cursePoolService;
     }
@@ -124,6 +127,9 @@ public partial class ArchipelagoItemLogicController : IService
     // Granting them again would stack grants like Inventory.AddItem on every reconnect.
     private int replaysRemaining;
 
+    // Every item this save applied before has come back from the server
+    internal bool ReplayDone => replaysRemaining == 0;
+
     // Replays still reach the services that rebuild from them (regions, sermons, equipment).
     // Only stacking grants like filler are skipped.
     private void ApplyItem(long itemId, string senderName, ItemFlags flags)
@@ -184,7 +190,7 @@ public partial class ArchipelagoItemLogicController : IService
             return;
         }
 
-        // TarotService takes its cards out of the collection on connect. The replay rebuilds the granted set.
+        // TarotService deals the starting hand on connect. The replay adds back what was sent.
         if (tarotService != null && tarotService.TryApplyItem(itemName))
         {
             return;
@@ -209,6 +215,11 @@ public partial class ArchipelagoItemLogicController : IService
         }
 
         if (cosmeticCheckService != null && cosmeticCheckService.TryApplyItem(itemName))
+        {
+            return;
+        }
+
+        if (hubDiscoveryService != null && hubDiscoveryService.TryApplyItem(itemName))
         {
             return;
         }

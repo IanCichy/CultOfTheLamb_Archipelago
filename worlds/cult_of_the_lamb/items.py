@@ -549,7 +549,8 @@ class TarotCardData(NamedTuple):
     dlc: bool = False
     # Co-op only. Never pooled.
     coop: bool = False
-    # Held from the start and never unlocked again. Never managed, see pick_tarot_cards.
+    # One of the 15 cards GameManager seeds into a new save. Never unlocked again, so no location.
+    # Unmanaged with vanilla, an item with a random hand. See pick_tarot_cards.
     default: bool = False
     # Only obtainable after the vanilla final boss. See POSTGAME_TAROT_CARDS.
     postgame: bool = False
@@ -665,6 +666,7 @@ POSTGAME_TAROT_CARDS = {
 # Card -> the region whose content earns it.
 # Knucklebones opponents are met in their region before they move to Ratau's.
 REGION_TAROT_CARDS = {
+    # Knucklebones players are met in their region, then played at the Lonely Shack.
     # Beat Flinky at knucklebones, met in Anura
     "PoisonImmune": "Anura",
     # Beat Shroomy at knucklebones, met in Silk Cradle
@@ -697,6 +699,13 @@ TAROT_CARDS = [
     )
     for card in TAROT_CARDS
 ]
+
+
+DEFAULT_TAROT_CARDS = [card for card in TAROT_CARDS if card.default]
+
+# The table classes these filler (see item_table below). A starting-hand seed reclassifies them
+# in CultOfTheLambWorld.create_item.
+WOOLHAVEN_TAROT_ITEM_NAMES = {card.item_name for card in TAROT_CARDS if card.dlc}
 
 
 def tarot_tier(card: TarotCardData) -> int:
@@ -747,7 +756,7 @@ item_table.update({
 })
 
 # Every card gets an id, co-op ones included. Useful: no rule names a card.
-# Woolhaven's are filler. Their checks are excluded, and an excluded check needs a filler item.
+# Woolhaven's are filler. With vanilla their checks are excluded, and an excluded check needs a filler item.
 item_table.update({
     card.item_name: ItemData(
         offset + TAROT_ITEM_OFFSET + i,
@@ -812,6 +821,42 @@ item_table.update({
     c.decoration_item_name: ItemData(offset + DECORATION_ITEM_OFFSET + i,
                                      ItemClassification.filler, "Decoration")
     for i, c in enumerate(DECORATION_ITEMS)
+})
+
+# The four hubs that sell tarot cards, by the region that reveals them
+TAROT_SHOP_HUBS = {
+    "Darkwood": "Pilgrim's Passage",
+    "Anura": "Spore Grotto",
+    "Anchordeep": "Smuggler's Sanctuary",
+    "Silk Cradle": "Midas's Cave",
+}
+
+# Hub -> its FollowerLocation on the world map. The client reads DiscoveredLocations for these.
+HUB_MAP_LOCATIONS = {
+    "Pilgrim's Passage": "HubShore",
+    "Spore Grotto": "Hub1_Sozo",
+    "Smuggler's Sanctuary": "Dungeon_Decoration_Shop1",
+    "Midas's Cave": "Dungeon_Location_4",
+}
+
+HUB_FOUND_ITEM_OFFSET = 10
+
+
+def hub_found_item_name(hub: str) -> str:
+    return f"{hub} Found"
+
+
+# Region-tied cards whose source is inside a hub, so they need the hub found too
+HUB_TAROT_CARDS = {
+    # The fisherman lives in Pilgrim's Passage
+    "NeptunesCurse": "Pilgrim's Passage",
+}
+
+# Locked on the hub's "Discovered" check. Its shop slots need it, so trackers wait for the reveal.
+item_table.update({
+    hub_found_item_name(hub): ItemData(
+        offset + HUB_FOUND_ITEM_OFFSET + i, ItemClassification.progression, "HubFound")
+    for i, hub in enumerate(TAROT_SHOP_HUBS.values())
 })
 
 # The curated items forced into sphere 1

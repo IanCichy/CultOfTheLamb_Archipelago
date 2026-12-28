@@ -6,7 +6,7 @@ namespace Archipelago.CultOfTheLamb.Patches;
 // Turns tarot card unlocks into checks.
 // Every reachable permanent unlock ends at TarotCards.UnlockTrinket or DataManager.UnlockTrinket.
 // UnlockRandomTrinket (no callers) and GameManager.Awake (:175) write PlayerFoundTrinkets directly.
-// TarotService.Tick handles the Awake one.
+// Awake only refills an empty list, and TarotService never leaves it empty.
 [HarmonyPatch]
 internal static class TarotUnlockPatch
 {

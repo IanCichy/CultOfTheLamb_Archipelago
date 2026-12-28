@@ -42,6 +42,7 @@ internal class QuestTrimService : IService
         }
 
         originalRemoved = new List<int>(removed);
+        TeachTrimmedRecipes();
 
         var keep = BuildKeepSet(questsAll, storyQuests);
         keptCount = keep.Count;
@@ -58,6 +59,30 @@ internal class QuestTrimService : IService
         Log.LogInfo($"[AP] Vanilla follower quests trimmed ({ModeName(mode)}): "
             + $"{keptCount} of {questsAll.Count} kept, RemovedQuests now holds {removed.Count} "
             + $"(was {originalRemoved.Count}).");
+    }
+
+    // Grass and poop meals only show in the kitchen once a follower's "eat this meal" quest has
+    // taught them (interaction_FollowerInteraction :1571-1577). Every trim mode removes those quests.
+    private static readonly InventoryItem.ITEM_TYPE[] RecipesOnlyQuestsTeach =
+    {
+        InventoryItem.ITEM_TYPE.MEAL_GRASS,
+        InventoryItem.ITEM_TYPE.MEAL_POOP,
+    };
+
+    private static void TeachTrimmedRecipes()
+    {
+        var discovered = SaveSlot.IsLoaded ? DataManager.Instance?.RecipesDiscovered : null;
+        if (discovered == null)
+        {
+            return;
+        }
+
+        var added = RecipesOnlyQuestsTeach.Where(meal => !discovered.Contains(meal)).ToList();
+        discovered.AddRange(added);
+        if (added.Count > 0)
+        {
+            Log.LogInfo($"[AP] Taught {string.Join(", ", added)}: the quests that teach them are trimmed.");
+        }
     }
 
     public void Unregister()

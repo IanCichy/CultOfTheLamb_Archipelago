@@ -55,10 +55,7 @@ game.
 ### 3. Load the game and connect
 
 > [!CAUTION]
-> Use a save dedicated to Archipelago. With `randomize_tarot_cards` on, connecting removes the
-> cards this seed manages from your collection and hands them back as multiworld items. They
-> come back when you disconnect, but a card you unlock while disconnected sends no check and
-> is taken back. Adding the mod to an existing game has not been tested.
+> Use a save dedicated to Archipelago.
 >
 > Saves that have been connected to Archipelago show an AP icon on the save select screen.
 > Loading a save that never has asks you first, and connecting a save that was played on a

@@ -33,6 +33,10 @@ internal static class ShopSlotDisplayPatch
     // The delegate itself is null while disconnected.
     internal static Func<TarotCards.Card, bool?> SlotIsSpent;
 
+    // For shops that sell a card with its own check (Forneus, Chemach, the Heart room, the rat room).
+    // True while that check is still open, null for a card with no check. Set by TarotService.
+    internal static Func<TarotCards.Card, bool?> CardCheckIsOpen;
+
     // True during InitTarotShop, the only time TrinketUnlocked answers from check state
     private static bool initializingTarotShop;
 
@@ -68,11 +72,12 @@ internal static class ShopSlotDisplayPatch
 
     // InitTarotShop shows a slot only if you don't own the card (shopKeeperManager :362).
     // A card from the multiworld would hide its slot, and a bought slot would come back.
+    // Hub slots answer from the slot's check, other shop cards from the card's own check.
     [HarmonyPatch(typeof(DataManager), nameof(DataManager.TrinketUnlocked))]
     [HarmonyPrefix]
     private static bool TrinketUnlocked_Prefix(TarotCards.Card card, ref bool __result)
     {
-        if (!initializingTarotShop || SlotIsSpent == null)
+        if (!initializingTarotShop || (SlotIsSpent == null && CardCheckIsOpen == null))
         {
             return true;
         }
@@ -80,7 +85,12 @@ internal static class ShopSlotDisplayPatch
         bool? spent;
         try
         {
-            spent = SlotIsSpent(card);
+            spent = SlotIsSpent?.Invoke(card);
+            if (!spent.HasValue)
+            {
+                var open = CardCheckIsOpen?.Invoke(card);
+                spent = open.HasValue ? !open.Value : null;
+            }
         }
         catch (Exception e)
         {

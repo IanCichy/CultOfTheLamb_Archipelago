@@ -42,13 +42,13 @@ Cult of the Lamb:
 
   # How much of the game's own ~87 follower quests stays in rotation. Most are busywork that
   # don't interact with AP, but turning one in is also the main source of
-  # follower loyalty XP, so the default trims rather than wipes.
+  # follower loyalty XP.
   #
   # unchanged:    vanilla, every quest offered
   # thin_trickle: keep rituals, crusade collections and the follower story chains, drop the rest
   # story_only:   story chains and nothing else
   # none:         no follower quests at all
-  vanilla_follower_quests: thin_trickle
+  vanilla_follower_quests: unchanged
 
   # ---------------------------------------------------------------------------
   # Region access
@@ -196,21 +196,19 @@ Cult of the Lamb:
   # packs, Heavy Attack masteries and relic unlocks is its own named item.
   randomize_sermon_upgrades: true
 
-  # Randomize the Tarot Card collection. The cards this seed manages are taken out of your
-  # collection on connect and come back as Archipelago items. Shop cards are checked at the
-  # shop slot, and the 15 the game starts you with are left alone. Adds no logical length,
-  # since no card is ever required.
+  # Randomize the Tarot Card collection. New cards arrive as
+  # items, and earning cards sends checks instead of unlocking the card for you.
+  # Shop cards turn on/off via 'tarot_shop_checks'.
   randomize_tarot_cards: true
 
-  # How many extra Tarot Cards to start with, on top of the 15 the game normally gives you.
-  # These have neither a check nor an item, so each one removes one of each. Has no effect
-  # with the vanilla_defaults pool below, since those 15 are never randomized.
-  starting_tarot_cards: 0
+  # What Tarot cards you start the game with:
+  # vanilla:     the default 15 free cards
+  # random_free: a random hand from those 15 instead
+  # random_any:  a random hand from any card (Woolhaven ones included if the DLC is on)
+  tarot_starting_hand: random_free
 
-  # Which cards the starting ones are drawn from.
-  # vanilla_defaults: the 15 the game normally starts you with
-  # any:              any randomizable card, Woolhaven ones included if the DLC is on
-  starting_tarot_pool: vanilla_defaults
+  # How many cards are in your starting hand (5-20).
+  tarot_hand_size: 10
 
   # Send a check for each Tarot Card bought from a hub shop (16 slots across the four hubs).
   tarot_shop_checks: true

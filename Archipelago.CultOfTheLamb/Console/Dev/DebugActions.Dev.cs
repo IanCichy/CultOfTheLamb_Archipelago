@@ -330,6 +330,46 @@ internal static partial class DebugActions
         Log.LogInfo("[AP] ---- end objective guide ----");
     }
 
+    // The hub areas, for testing their tarot shops and NPC card sources.
+    // Skips each hub's reveal room and whatever it sets up. Throwaway saves only.
+    private static readonly (FollowerLocation Location, string Name)[] Hubs =
+    {
+        (FollowerLocation.HubShore, "Pilgrim's Passage"),
+        (FollowerLocation.Hub1_Sozo, "Spore Grotto"),
+        (FollowerLocation.Dungeon_Decoration_Shop1, "Smuggler's Sanctuary"),
+        (FollowerLocation.Dungeon_Location_3, "Midas's Cave"),
+        (FollowerLocation.Hub1_RatauOutside, "Ratau's home"),
+        (FollowerLocation.Dungeon_Location_4, "Midas's Cave (map node)"),
+    };
+
+    // Puts every hub on the world map so it can be traveled to.
+    // Adds to DiscoveredLocations directly. DiscoverLocation would also fire FIND_ALL_LOCATIONS.
+    internal static void DiscoverHubs()
+    {
+        var d = DataManager.Instance;
+        if (d == null)
+        {
+            Log.LogWarning("[AP] No save loaded - load a save before using this key.");
+            return;
+        }
+
+        var added = new List<string>();
+        foreach (var (location, name) in Hubs)
+        {
+            if (!d.DiscoveredLocations.Contains(location))
+            {
+                d.DiscoveredLocations.Add(location);
+                added.Add(name);
+            }
+        }
+
+        Log.LogInfo(added.Count == 0
+            ? "[AP] Every hub was already on the world map."
+            : $"[AP] Added to the world map: {string.Join(", ", added)}.");
+        ApNotification.Show(added.Count == 0 ? "All hubs already on the map" : $"Opened {added.Count} hub(s) on the map",
+            NotificationBase.Flair.Positive, ApColors.Info);
+    }
+
     // Most of the flags DataManager.SetTutorialVariables (:391) sets from QuickStartActive.
     // Set one by one: that method also resets health, game time, HasBuiltShrine1 and the save id.
     internal static void FinishTutorial()

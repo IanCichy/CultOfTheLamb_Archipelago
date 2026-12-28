@@ -1,8 +1,8 @@
 """Snail Shrine N is the Nth shrine lit, so it needs Anura for Shells and N reachable shrines.
 
-One shrine sits at the Lonely Shack and one in each region's hub. With Anura open that makes two,
-and each other open region adds one. These walk seeds through their region unlocks and check the
-reachable count at each step.
+One shrine sits at the Lonely Shack and one in each hub. A hub counts once it's found, and each
+open region lets you find its hub. These walk seeds through their region unlocks, pick up the
+hubs that become findable, and check the reachable count at each step.
 """
 
 from BaseClasses import CollectionState
@@ -19,6 +19,8 @@ class SnailTestBase(WorldTestBase):
         state = CollectionState(self.multiworld)
         for name in world.domain_items()[:copies]:
             state.collect(world.create_item(name), True)
+        # Picks up the Found items locked on the Discovered checks of the open regions
+        state.sweep_for_advancements()
         return sum(
             self.multiworld.get_location(f"Snail Shrine {n}", 1).can_reach(state)
             for n in range(1, 6)

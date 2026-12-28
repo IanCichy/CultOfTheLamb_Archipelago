@@ -36,6 +36,7 @@ public partial class ArchipelagoClient : IDisposable
     internal FollowerMilestoneService FollowerMilestoneService { get; private set; }
     internal BuildingService BuildingService { get; private set; }
     internal TarotShopService TarotShopService { get; private set; }
+    internal HubDiscoveryService HubDiscoveryService { get; private set; }
     internal TarotService TarotService { get; private set; }
 
     internal EquipmentPoolService WeaponPoolService { get; private set; }

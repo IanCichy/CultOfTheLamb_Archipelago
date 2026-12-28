@@ -10,18 +10,19 @@ namespace Archipelago.CultOfTheLamb.Services;
 internal class TarotShopService : IService
 {
     private readonly ArchipelagoSession session;
-    private readonly Dictionary<string, long> cardToCheckId;
+    // Card name -> its hub shop slot location id, from slot data tarotShopLocations. 16 entries.
+    private readonly Dictionary<string, long> slotLocationIdByCard;
 
-    internal TarotShopService(ArchipelagoSession session, Dictionary<string, long> cardToCheckId)
+    internal TarotShopService(ArchipelagoSession session, Dictionary<string, long> slotLocationIdByCard)
     {
         this.session = session;
-        this.cardToCheckId = cardToCheckId ?? new Dictionary<string, long>();
+        this.slotLocationIdByCard = slotLocationIdByCard ?? new Dictionary<string, long>();
     }
 
     public void Register()
     {
         ShopPurchasePatch.OnItemPurchased += HandleItemPurchased;
-        Log.LogInfo($"[AP] Tarot shop checks active: {cardToCheckId.Count} card(s) mapped.");
+        Log.LogInfo($"[AP] Tarot shop checks active: {slotLocationIdByCard.Count} card(s) mapped.");
     }
 
     public void Unregister()
@@ -37,9 +38,9 @@ internal class TarotShopService : IService
         }
 
         var cardName = entry.Card.ToString();
-        if (!cardToCheckId.TryGetValue(cardName, out var checkId))
+        if (!slotLocationIdByCard.TryGetValue(cardName, out var checkId))
         {
-            Log.LogInfo($"[AP] Bought tarot card '{cardName}' with no mapped AP location - skipping.");
+            Log.LogInfo($"[AP] Bought tarot card '{cardName}': not a hub shop slot check.");
             return;
         }
 

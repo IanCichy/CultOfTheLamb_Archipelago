@@ -315,6 +315,10 @@ public partial class ArchipelagoClient
             FollowerMilestoneService.Register();
         }
 
+        // The Discovered checks exist with shop checks off too
+        HubDiscoveryService = new HubDiscoveryService(session, successResult.SlotData);
+        HubDiscoveryService.Register();
+
         if (SlotData.GetBool(successResult.SlotData, "tarotShopChecks"))
         {
             var tarotShopLocations = ParseTarotShopLocations(successResult.SlotData);
@@ -349,15 +353,16 @@ public partial class ArchipelagoClient
             DeathLinkService.Register();
         }
 
-        // Before ItemLogic, which takes it in.
-        // Registering takes the managed cards out of the collection. The item replay rebuilds the granted set.
+        // Before ItemLogic. Registering deals the starting hand, then ItemLogic replays what was sent.
         if (SlotData.GetBool(successResult.SlotData, "randomizeTarotCards"))
         {
             TarotService = new TarotService(
                 session,
                 TarotService.ParseCards(successResult.SlotData),
                 TarotService.ParseCardLocations(successResult.SlotData),
-                TarotService.ParseStartingCards(successResult.SlotData));
+                TarotService.ParseStartingCards(successResult.SlotData),
+                // True deals a random hand. Missing or false starts with the game's 15 free cards.
+                SlotData.GetBool(successResult.SlotData, "tarotStartingHand"));
             TarotService.Register();
         }
 
@@ -484,9 +489,15 @@ public partial class ArchipelagoClient
         }
 
         ItemLogic = new ArchipelagoItemLogicController(
-            session, RegionUnlockService, SermonService, TarotService,
+            session, RegionUnlockService, SermonService, TarotService, HubDiscoveryService,
             WeaponPoolService, CursePoolService, DivineInspirationService, CosmeticCheckService);
         ItemLogic.Register();
+
+        if (TarotService != null)
+        {
+            var itemLogic = ItemLogic;
+            TarotService.ItemReplayDone = () => itemLogic.ReplayDone;
+        }
     }
 
     // Weapons and curses differ only in their slot-data key names.
@@ -569,6 +580,7 @@ public partial class ArchipelagoClient
             ArchipelagoConsoleCommand_OnArchipelagoReconnectCommandCalled;
 
         Patches.AchievementSuppression.Reset();
+        Patches.BaseUpgradeGuardPatch.Reset();
         Patches.NarinderRitualPatch.RequiredFollowers = 20;
 
         LocationCheckService = Drop(LocationCheckService);
@@ -578,6 +590,7 @@ public partial class ArchipelagoClient
         SermonService = Drop(SermonService);
         FollowerMilestoneService = Drop(FollowerMilestoneService);
         TarotShopService = Drop(TarotShopService);
+        HubDiscoveryService = Drop(HubDiscoveryService);
         ShopIconService = Drop(ShopIconService);
         TarotService = Drop(TarotService);
         SnailShrineService = Drop(SnailShrineService);

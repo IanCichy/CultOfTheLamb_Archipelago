@@ -88,6 +88,13 @@ internal static class DebugCommands
             "Unlocks one tarot card (tests tarot item grants).",
             DebugActions.UnlockSampleTarot);
 
+        BindFeatureKey(config, "DiscoverHubsKey", KeyCode.F8,
+            "Puts every hub on the world map (Pilgrim's Passage, Spore Grotto, Smuggler's "
+            + "Sanctuary, Midas's Cave, Ratau's home) so their shops and card sources can be "
+            + "tested without walking there first. Skips the hub reveal rooms: throwaway saves only.",
+            DebugActions.DiscoverHubs,
+            KeyCode.LeftControl);
+
         BindFeatureKey(config, "UnlockFleeceKey", KeyCode.F10,
             "Unlocks one fleece (tests fleece item grants).",
             DebugActions.UnlockSampleFleece);

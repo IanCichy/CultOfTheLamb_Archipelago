@@ -253,7 +253,7 @@ internal static partial class DebugActions
 
         DumpGameBossState();
         DumpBaseStructureTiers();
-        DumpTarotState();
+        DumpTarotState(ap);
         DumpEquipmentPools(ap);
         DumpEquippedAndWeaponData();
 
@@ -294,9 +294,8 @@ internal static partial class DebugActions
             NotificationBase.Flair.Positive, ApColors.Info);
     }
 
-    // Checks that no granted card sits in the game's collection while connected.
-    // One that does is a real unlock, and its check can't fire.
-    private static void DumpTarotState()
+    // The tarot collection: the starting hand plus every card the multiworld sent.
+    private static void DumpTarotState(ArchipelagoClient ap)
     {
         var found = DataManager.Instance?.PlayerFoundTrinkets;
         if (found == null)
@@ -305,39 +304,11 @@ internal static partial class DebugActions
             return;
         }
 
-        var granted = new List<TarotCards.Card>();
-        var lent = Patches.TarotVisibility.GrantedCards?.Invoke();
-        if (lent != null)
-        {
-            granted.AddRange(lent);
-        }
-
-        Log.LogInfo($"[AP] PlayerFoundTrinkets ({found.Count}) - the game's own collection:");
+        Log.LogInfo($"[AP] PlayerFoundTrinkets ({found.Count}){(ap?.TarotService == null ? ", tarot not randomized this session" : string.Empty)}:");
         foreach (var card in found)
         {
             Log.LogInfo($"[AP]   {card}");
         }
-
-        Log.LogInfo($"[AP] Archipelago has granted {granted.Count} card(s):");
-        foreach (var card in granted)
-        {
-            Log.LogInfo($"[AP]   {card}");
-        }
-
-        var leaked = new List<TarotCards.Card>();
-        foreach (var card in found)
-        {
-            if (granted.Contains(card))
-            {
-                leaked.Add(card);
-            }
-        }
-
-        // Disconnected, an overlap is expected, not a leak.
-        Log.LogInfo(leaked.Count == 0
-            ? "[AP] Invariant OK: no Archipelago-granted card is in the game's collection."
-            : $"[AP] INVARIANT BROKEN: {leaked.Count} granted card(s) are also real unlocks - "
-                + "the sweep is not running. Their checks can no longer fire.");
     }
 
     private static void DumpGameBossState()

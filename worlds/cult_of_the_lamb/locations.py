@@ -8,7 +8,7 @@ from .cosmetics import (
 )
 from .items import (
     BROOM_LEVEL_COUNT, BUILDINGS, CURSES, DIVINE_INSPIRATION, SERMON_UPGRADES, TAROT_CARDS,
-    WEAPONS, location_offset, tarot_tier,
+    TAROT_SHOP_HUBS, WEAPONS, location_offset, tarot_tier,
 )
 
 
@@ -133,12 +133,6 @@ TAROT_SHOP_CARDS = {
     ],
 }
 
-TAROT_SHOP_HUBS = {
-    "Darkwood": "Pilgrim's Passage",
-    "Anura": "Spore Grotto",
-    "Anchordeep": "Smuggler's Sanctuary",
-    "Silk Cradle": "Midas's Cave",
-}
 
 # Snail shrines: one in each of the four hubs plus one at the Lonely Shack, one Shell each.
 # Tracked as DataManager.ShellsGifted_0.._4. All five unlock the Snail Follower form.
@@ -154,6 +148,9 @@ for _region, _cards in TAROT_SHOP_CARDS.items():
     for _display, _internal in _cards:
         location_table[f"{TAROT_SHOP_HUBS[_region]} - {_display}"] = \
             LocationData(_region, "TarotShop")
+
+# TarotCards.Card enum names of every shop card
+TAROT_SHOP_INTERNALS = {_internal for _cards in TAROT_SHOP_CARDS.values() for _, _internal in _cards}
 
 # Unlocking a Tarot Card, by any route. Every route ends at the same two unlock methods.
 _SHOP_CARD_NAMES = {_display for _cards in TAROT_SHOP_CARDS.values() for _display, _ in _cards}
@@ -215,6 +212,10 @@ for _region in DECORATION_CHECKS:
 
 for _form in NAMED_FORM_CHECKS:
     location_table[_form.location] = LocationData(_form.region, "FollowerForm")
+
+# Finding each hub, sent when it appears on the world map. Always created.
+for _region, _hub in TAROT_SHOP_HUBS.items():
+    location_table[f"{_hub} - Discovered"] = LocationData(_region, "HubDiscovery")
 
 # Ids come from table order: append only. Reordering repoints every id after the change.
 # The client gets location ids from slot data, not hardcoded offsets.

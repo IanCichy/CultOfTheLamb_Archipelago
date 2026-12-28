@@ -14,7 +14,8 @@ namespace Archipelago.CultOfTheLamb.Services;
 internal class ShopIconService : IService
 {
     private readonly ArchipelagoSession session;
-    private readonly Dictionary<string, long> cardToCheckId;
+    // Card name -> its hub shop slot location id, from slot data tarotShopLocations. 16 entries.
+    private readonly Dictionary<string, long> slotLocationIdByCard;
 
     // Shared with CheckNotifier rather than scouted twice.
     private readonly ScoutCache scouts;
@@ -35,10 +36,10 @@ internal class ShopIconService : IService
     private const string PendingLore = "Weakness begs exploitation.";
 
     internal ShopIconService(
-        ArchipelagoSession session, Dictionary<string, long> cardToCheckId, ScoutCache scouts)
+        ArchipelagoSession session, Dictionary<string, long> slotLocationIdByCard, ScoutCache scouts)
     {
         this.session = session;
-        this.cardToCheckId = cardToCheckId ?? new Dictionary<string, long>();
+        this.slotLocationIdByCard = slotLocationIdByCard ?? new Dictionary<string, long>();
         this.scouts = scouts;
     }
 
@@ -54,7 +55,7 @@ internal class ShopIconService : IService
             Enqueue(manager);
         }
 
-        Log.LogInfo($"[AP] Shop slot icons active: {cardToCheckId.Count} slot(s) mapped.");
+        Log.LogInfo($"[AP] Shop slot icons active: {slotLocationIdByCard.Count} slot(s) mapped.");
     }
 
     public void Unregister()
@@ -172,7 +173,7 @@ internal class ShopIconService : IService
 
         if (considered > 0)
         {
-            Log.LogInfo($"[AP] Shop '{manager.name}' ({manager.Location}): {considered} live "
+            Log.LogInfo($"[AP] Shop '{manager.name}' in {PlayerFarming.Location}: {considered} live "
                 + $"slot(s), {skipped} not an open AP check.");
         }
 
@@ -307,7 +308,7 @@ internal class ShopIconService : IService
     // Fills the card panel: item in the name spot, recipient in the flavor line, location in the body.
     private void HandleTarotDisplayBuilt(UITarotDisplay display, TarotCards.Card card)
     {
-        if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
+        if (!slotLocationIdByCard.TryGetValue(card.ToString(), out var checkId))
         {
             return;
         }
@@ -335,7 +336,7 @@ internal class ShopIconService : IService
     // For the TrinketUnlocked override. Null for cards this seed doesn't map, left to the game.
     private bool? SlotIsSpent(TarotCards.Card card)
     {
-        if (!cardToCheckId.TryGetValue(card.ToString(), out var checkId))
+        if (!slotLocationIdByCard.TryGetValue(card.ToString(), out var checkId))
         {
             return null;
         }
@@ -360,7 +361,7 @@ internal class ShopIconService : IService
             return false;
         }
 
-        return cardToCheckId.TryGetValue(entry.Card.ToString(), out checkId);
+        return slotLocationIdByCard.TryGetValue(entry.Card.ToString(), out checkId);
     }
 
     // Either a sprite we replaced or a renderer we switched off.

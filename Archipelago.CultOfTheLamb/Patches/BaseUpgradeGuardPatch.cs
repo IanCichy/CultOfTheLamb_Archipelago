@@ -170,6 +170,14 @@ internal static class BaseUpgradeGuardPatch
         return false;
     }
 
+    // Called on disconnect. A held upgrade belongs to the save it was held on
+    internal static void Reset()
+    {
+        deferred = null;
+        loggedWaiting = false;
+        repairAttempted = false;
+    }
+
     // Runs the held upgrade once the base and player are ready, else checks for a repair
     internal static void Tick()
     {
@@ -194,6 +202,13 @@ internal static class BaseUpgradeGuardPatch
         // Cleared first: the routine calls UnlockAbility again for the paired Shrine tier
         deferred = null;
         loggedWaiting = false;
+
+        // Held on another save that this one doesn't share
+        if (!UpgradeSystem.GetUnlocked(upgrade))
+        {
+            Log.LogWarning($"[AP] Dropped the held-back {upgrade} base upgrade: this save hasn't unlocked it.");
+            return;
+        }
 
         var manager = BiomeBaseManager.Instance;
         if (manager == null || UpgradeBaseMethod == null)
